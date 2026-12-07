@@ -53,3 +53,37 @@ node --test tests/calc.test.js
 ```
 
 Para probarla en local, sirve la carpeta con cualquier servidor estático, por ejemplo `npx serve`. Abriendo `index.html` directamente también funciona, pero sin modo offline.
+
+## Arquitectura y tecnologías
+
+**Lenguajes:** JavaScript (~76 %) y HTML/CSS (~24 %).
+
+| Capa | Tecnología |
+|---|---|
+| Interfaz | HTML + CSS propio en `index.html` (tema claro/oscuro), fuentes de Google Fonts, iconos [Lucide](https://lucide.dev) 0.460 desde unpkg |
+| Lógica | JavaScript vanilla (ES2015+), sin framework ni dependencias de npm |
+| Persistencia | `localStorage` del navegador: ajustes, masa en marcha, recetas guardadas, alarmas y tema (claves `pm.*`) |
+| Offline / instalación | PWA: `manifest.webmanifest` + service worker `sw.js` |
+| Notificaciones | Notification API (avisos de los pasos del horario) y exportación `.ics` |
+| Tests | `node:test` de Node 18+ sobre el motor de cálculo |
+| Despliegue | GitHub Pages, sin paso de compilación |
+
+### Cómo encaja
+
+```
+┌──────────────── navegador ────────────────┐
+│ index.html  ── interfaz y estilos          │
+│     │                                      │
+│ app.js  ── formulario, render, avisos,     │
+│     │      horario, calendario, recetas    │
+│     │      ↕ localStorage (pm.*)           │
+│     ▼                                      │
+│ calc.js (window.PM)  ── motor puro         │
+│                                            │
+│ sw.js  ── caché: red primero para lo       │
+│           propio, caché primero para CDN   │
+└────────────────────────────────────────────┘
+        calc.js también se carga en Node (module.exports) → tests/calc.test.js
+```
+
+La aplicación separa el **cálculo** de la **interfaz**. `calc.js` es un módulo sin DOM que expone `PM` en el navegador y `module.exports` en Node: recibe los parámetros (estilo, horas, temperatura, prefermento…) y devuelve ingredientes, levadura y horario. `app.js` lee el formulario, llama al motor, pinta el resultado y guarda el estado. El enlace para compartir lleva la receta en el `#hash` de la URL, así que no hace falta servidor.
