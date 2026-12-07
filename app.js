@@ -373,7 +373,13 @@
         <span class="w">${nf(grams, dec)}<small>g</small></span>
         ${note ? `<span class="note">${note}</span>` : ''}
       </li>`);
-    const yeastRow = (grams, pct, measure, dil) => rows.push(`
+    // Con un horario imposible no hay levadura que recomendar: no se enseña un número de relleno.
+    const yeastRow = (grams, pct, measure, dil) => rows.push(!res.ok ? `
+      <li class="yeast">
+        <span class="name">${yeastName(res)}</span>
+        <span class="w">—</span>
+        <span class="note">Con estas horas no hay una cantidad que funcione. Arregla el horario (mira el aviso en rojo) y aparecerá aquí.</span>
+      </li>` : `
       <li class="yeast">
         <span class="name">${yeastName(res)}${pct != null ? `<span class="pct">${nf(pct, pct < 0.1 ? 3 : 2)} %</span>` : ''}</span>
         <span class="w">${nf(grams, 2)}<small>g</small></span>
@@ -486,7 +492,7 @@
 
   function renderMobile() {
     const w = R.weights;
-    $('#mobileSum').innerHTML = `<b>Harina ${nf(w.flour)} g</b><b>Agua ${nf(w.water)} g</b><b>Levadura ${nf(w.yeast, 2)} g</b>`;
+    $('#mobileSum').innerHTML = `<b>Harina ${nf(w.flour)} g</b><b>Agua ${nf(w.water)} g</b><b>Levadura ${R.ok ? `${nf(w.yeast, 2)} g` : '—'}</b>`;
   }
 
   // ---------------------------------------------------------------------------
@@ -766,6 +772,7 @@
   function summaryText(res) {
     const w = res.weights, p = res.pct, st = res.style;
     const L = [];
+    const yq = (g, m) => (res.ok ? `${nf(g, 2)} g (${m})` : '— (con estas horas no da tiempo: ajusta el horario)');
     const fmtSize = st.shape === 'pan' ? `${res.n} ${res.unitLabel} de ${res.pan.l}×${res.pan.w} cm` : `${res.n} ${res.unitLabel} de ${res.unitWeight} g`;
     L.push(`🍕 Pizza ${st.name}: ${fmtSize} (${nf(res.total)} g de masa, ${nf(p.water)} % de hidratación)`);
     L.push('');
@@ -774,7 +781,7 @@
       L.push(`*${pr.name}* (${nf(pr.pct)} % de la harina)`);
       L.push(`Harina: ${nf(pr.flour)} g`);
       L.push(`Agua: ${nf(pr.water)} g`);
-      L.push(`${yeastName(res)}: ${nf(pr.yeast, 2)} g (${pr.yeastMeasure})`);
+      L.push(`${yeastName(res)}: ${yq(pr.yeast, pr.yeastMeasure)}`);
       L.push('');
       L.push('*Masa final*');
       L.push(`Harina: ${nf(fi.flour)} g`);
@@ -783,7 +790,7 @@
       if (p.oil) L.push(`Aceite de oliva: ${nf(fi.oil, 1)} g`);
       if (p.sugar) L.push(`Azúcar: ${nf(fi.sugar, 1)} g`);
       if (p.milk) L.push(`Leche en polvo: ${nf(fi.milk, 1)} g`);
-      if (fi.yeast >= 0.01) L.push(`${yeastName(res)}: ${nf(fi.yeast, 2)} g (${fi.yeastMeasure})`);
+      if (fi.yeast >= 0.01) L.push(`${yeastName(res)}: ${yq(fi.yeast, fi.yeastMeasure)}`);
     } else {
       L.push('*Ingredientes*');
       L.push(`Harina: ${nf(w.flour)} g`);
@@ -792,7 +799,7 @@
       if (p.oil) L.push(`Aceite de oliva: ${nf(w.oil, 1)} g`);
       if (p.sugar) L.push(`Azúcar: ${nf(w.sugar, 1)} g`);
       if (p.milk) L.push(`Leche en polvo: ${nf(w.milk, 1)} g`);
-      L.push(`${yeastName(res)}: ${nf(w.yeast, 2)} g (${res.yeastMeasure})`);
+      L.push(`${yeastName(res)}: ${yq(w.yeast, res.yeastMeasure)}`);
     }
     if (res.strategy) {
       L.push('');
