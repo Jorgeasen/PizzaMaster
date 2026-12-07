@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -312,6 +312,27 @@
     .ytable td.near { background: var(--saffron-soft); font-weight: 700; outline: 2px solid var(--saffron); outline-offset: -2px; }
     .ytable td.measured { text-decoration: underline; text-decoration-color: var(--basil); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
+    /* Masa en marcha */
+    .active-wrap { max-width: 1180px; margin: 28px auto 0; padding: 0 16px; }
+    .active { border: 2px solid var(--saffron); }
+    .active-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 12px; }
+    .active-head h2 { margin: 0; font-family: var(--display); font-size: 26px; font-weight: 800; }
+    .active-head p { margin: 2px 0 0; color: var(--muted); }
+    .active-grid { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
+    @media (min-width: 960px) { .active-grid { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); } }
+    .ing.compact .w { font-size: 26px; }
+    .ing li.group { display: block; border-bottom: 0; padding: 14px 0 0; }
+    .ing li.group b { font-family: var(--display); font-size: 19px; color: var(--cobalt); }
+    .ing li.group span { color: var(--muted); font-size: 14.5px; margin-left: 8px; }
+    .tl.changed .rail::after { border-color: var(--saffron); }
+    .start-out { margin-top: 12px; background: var(--cobalt-soft); border-radius: var(--radius-m); padding: 12px 14px; }
+    .start-out b { display: block; font-family: var(--display); font-size: 24px; font-weight: 800; color: var(--cobalt); }
+    .preview { margin-top: 14px; background: var(--surface-2); border-radius: var(--radius-m); padding: 12px 14px; font-size: 15px; }
+    .preview:empty { display: none; }
+    .preview b { font-family: var(--display); font-size: 18px; display: block; margin-bottom: 4px; }
+    .preview ul { margin: 6px 0 0; padding-left: 18px; }
+    .preview .warn { color: var(--tomato); }
+
     footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 100px; color: var(--muted); font-size: 14px; }
 
     /* Barra inferior en móvil */
@@ -347,7 +368,7 @@
       @keyframes pop { from { transform: translate(-50%, 8px); opacity: 0; } }
     }
     @media print {
-      .tiles, .top-actions, .form, .actions, .mobile-bar, .bell, .tabs, footer { display: none !important; }
+      .tiles, .top-actions, .form, .actions, .mobile-bar, .bell, .tabs, footer, dialog { display: none !important; }
       .layout { display: block; }
       .results { position: static; max-height: none; overflow: visible; }
       .tabpanel[hidden] { display: grid !important; }
@@ -366,6 +387,35 @@
       <button class="icon-btn" id="themeBtn" type="button" aria-label="Cambiar entre modo claro y oscuro"><i data-lucide="moon"></i></button>
     </div>
   </header>
+
+  <section class="active-wrap" id="active" hidden aria-labelledby="activeTitle">
+    <div class="active panel">
+      <div class="active-head">
+        <div>
+          <h2 id="activeTitle">Tu masa en marcha</h2>
+          <p id="activeMeta"></p>
+        </div>
+        <div class="actions">
+          <button class="btn primary" type="button" id="changedBtn"><i data-lucide="refresh-cw"></i>Algo ha cambiado</button>
+          <button class="btn" type="button" id="aCopyBtn"><i data-lucide="copy"></i>Copiar</button>
+          <button class="btn" type="button" id="aIcsBtn"><i data-lucide="calendar-plus"></i>Calendario</button>
+          <button class="btn" type="button" id="endDoughBtn"><i data-lucide="check"></i>Terminar</button>
+        </div>
+      </div>
+      <div class="alerts" id="aAlerts"></div>
+      <div class="active-grid">
+        <div>
+          <h3 class="h3">Ingredientes</h3>
+          <p class="hint" id="aTotal" style="margin-top:-6px"></p>
+          <ul class="ing compact" id="aIng"></ul>
+        </div>
+        <div>
+          <h3 class="h3">Horario</h3>
+          <ol class="timeline" id="aTimeline"></ol>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <main class="layout">
     <!-- ================= FORMULARIO ================= -->
@@ -464,10 +514,18 @@
         </div>
         <input type="range" id="temp" name="temp" min="15" max="32" step="0.5">
 
-        <label class="field-label" for="start">Empiezo a amasar</label>
-        <div class="row">
-          <input class="dt" type="datetime-local" id="start" name="start">
-          <button type="button" class="chip" id="nowBtn">Ahora</button>
+        <span class="field-label" id="planLbl">Quiero planificar</span>
+        <div class="seg" role="radiogroup" aria-labelledby="planLbl">
+          <input type="radio" name="planMode" id="pm-start" value="start"><label for="pm-start">Sé cuándo empiezo</label>
+          <input type="radio" name="planMode" id="pm-eat" value="eat"><label for="pm-eat">Dime cuándo empezar</label>
+        </div>
+
+        <div id="startBox">
+          <label class="field-label" for="start" id="startLbl">Empiezo a amasar</label>
+          <div class="row">
+            <input class="dt" type="datetime-local" id="start" name="start">
+            <button type="button" class="chip" id="nowBtn">Ahora</button>
+          </div>
         </div>
 
         <label class="field-label" for="eat">Hora de comer</label>
@@ -476,13 +534,41 @@
         </div>
         <div class="chips" id="eatChips"></div>
 
-        <span class="field-label" id="stratLbl">Fermentación</span>
-        <div class="seg" role="radiogroup" aria-labelledby="stratLbl">
-          <input type="radio" name="strategy" id="st-auto" value="auto"><label for="st-auto">Automática</label>
-          <input type="radio" name="strategy" id="st-ambient" value="ambient"><label for="st-ambient">Todo a ambiente</label>
-          <input type="radio" name="strategy" id="st-mixed" value="mixed"><label for="st-mixed">Ambiente + nevera</label>
+        <div id="durBox" hidden>
+          <span class="field-label" id="durLbl">¿Cuánto quieres que fermente?</span>
+          <div class="chips" id="durChips" role="group" aria-labelledby="durLbl"></div>
+          <div class="start-out" id="startOut" aria-live="polite"></div>
         </div>
-        <p class="hint" id="stratHint"></p>
+        <p class="hint" id="latestHint"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend><i data-lucide="wheat"></i> Fermentación</legend>
+        <span class="field-label" id="prefLbl">Prefermento</span>
+        <div class="seg" role="radiogroup" aria-labelledby="prefLbl">
+          <input type="radio" name="preferment" id="pf-none" value="none"><label for="pf-none">Masa directa</label>
+          <input type="radio" name="preferment" id="pf-poolish" value="poolish"><label for="pf-poolish">Poolish</label>
+          <input type="radio" name="preferment" id="pf-biga" value="biga"><label for="pf-biga">Biga</label>
+        </div>
+        <div id="prefBox" hidden>
+          <div class="slider-head" style="margin-top:12px">
+            <label for="prefPct" class="field-label" style="margin:0" id="prefPctLbl">Harina en el prefermento</label>
+            <span class="slider-val"><output id="prefPctOut">30</output> %</span>
+          </div>
+          <input type="range" id="prefPct" name="prefPct" min="20" max="50" step="5">
+          <div class="range-scale"><span id="prefMin"></span><span id="prefMax"></span></div>
+        </div>
+        <p class="hint" id="prefHint"></p>
+
+        <div id="stratBox">
+          <span class="field-label" id="stratLbl">Dónde fermenta</span>
+          <div class="seg" role="radiogroup" aria-labelledby="stratLbl">
+            <input type="radio" name="strategy" id="st-auto" value="auto"><label for="st-auto">Automático</label>
+            <input type="radio" name="strategy" id="st-ambient" value="ambient"><label for="st-ambient">Todo a ambiente</label>
+            <input type="radio" name="strategy" id="st-mixed" value="mixed"><label for="st-mixed">Ambiente + nevera</label>
+          </div>
+          <p class="hint" id="stratHint"></p>
+        </div>
       </fieldset>
     </form>
 
@@ -509,7 +595,8 @@
       </div>
 
       <div class="actions">
-        <button class="btn primary" type="button" id="copyBtn"><i data-lucide="copy"></i>Copiar resumen</button>
+        <button class="btn primary" type="button" id="startDoughBtn"><i data-lucide="play"></i>Empiezo esta masa</button>
+        <button class="btn" type="button" id="copyBtn"><i data-lucide="copy"></i>Copiar resumen</button>
         <a class="btn" id="waBtn" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Enviar por WhatsApp</a>
         <button class="btn" type="button" id="icsBtn"><i data-lucide="calendar-plus"></i>Añadir al calendario</button>
         <button class="btn" type="button" id="saveBtn"><i data-lucide="bookmark-plus"></i>Guardar receta</button>
@@ -548,6 +635,29 @@
     </form>
     <ul class="saved" id="savedList"></ul>
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="closeSaved">Cerrar</button></div>
+  </dialog>
+
+  <dialog id="changeDlg" aria-labelledby="changeTitle">
+    <h2 id="changeTitle">Algo ha cambiado</h2>
+    <p class="hint" style="margin-top:-6px">La levadura ya está en la masa: reorganizo el resto del horario para que llegue a su punto.</p>
+    <span class="field-label" id="stageLbl">¿Dónde está la masa ahora?</span>
+    <div class="seg" role="radiogroup" aria-labelledby="stageLbl" id="stageSeg"></div>
+    <label class="field-label" for="chSince">Desde</label>
+    <input class="dt" type="datetime-local" id="chSince" style="width:100%">
+    <div class="slider-head" style="margin-top:12px">
+      <label for="chTemp" class="field-label" style="margin:0">Temperatura ahora</label>
+      <span class="slider-val"><output id="chTempOut">22</output> °C</span>
+    </div>
+    <input type="range" id="chTemp" min="12" max="34" step="0.5">
+    <label class="check"><input type="checkbox" id="chLight"><span>Puedo usar la luz del horno</span></label>
+    <label class="field-label" for="chEat">Nueva hora de comer</label>
+    <input class="dt" type="datetime-local" id="chEat" style="width:100%">
+    <div class="chips" id="chEatChips"></div>
+    <div class="preview" id="chPreview" aria-live="polite"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">
+      <button class="btn" type="button" id="chCancel">Cancelar</button>
+      <button class="btn primary" type="button" id="chApply"><i data-lucide="check"></i>Aplicar</button>
+    </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" hidden></div>

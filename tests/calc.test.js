@@ -1,4 +1,4 @@
-// Tests del motor de cálculo. Ejecutar con: node --test tests/
+﻿// Tests del motor de cálculo. Ejecutar con: node --test tests/
 const test = require('node:test');
 const assert = require('node:assert');
 const PM = require('../calc.js');
@@ -184,4 +184,166 @@ test('los pliegues nunca caen después de meter la masa en la nevera', () => {
   const folds = r.steps.filter(s => s.key.startsWith('fold'));
   assert.equal(folds.length, 3);
   folds.forEach(f => assert.ok(f.time < fridge.time));
+});
+
+// ---------------------------------------------------------------------------
+// Prefermentos
+// ---------------------------------------------------------------------------
+const day2 = (h, m = 0) => Date.UTC(2026, 11, 8, h, m);
+
+test('poolish: reparte harina y agua y suma el total', () => {
+  const r = PM.calculate(base({ preferment: 'poolish', prefPct: 30, start: Date.UTC(2026, 11, 7, 21, 0), eat: day2(21) }));
+  assert.ok(r.ok, JSON.stringify(r.warnings));
+  assert.equal(r.pref.flour, Math.round(r.weights.flour * 0.3));
+  assert.equal(r.pref.water, r.pref.flour); // 100 % de hidratación
+  assert.equal(r.final.flour + r.pref.flour, r.weights.flour);
+  assert.equal(r.final.water + r.pref.water, r.weights.water);
+  assert.ok(r.final.yeast > 0, 'con 30 % de poolish hace falta algo de levadura en la masa final');
+  const keys = r.steps.map(s => s.key);
+  assert.ok(keys.indexOf('pref') < keys.indexOf('knead'));
+  assert.equal(r.steps.find(s => s.key === 'knead').title, 'Amasado final');
+});
+
+test('biga al 50 % o más: sin levadura en la masa final', () => {
+  const r = PM.calculate(base({ preferment: 'biga', prefPct: 60, start: Date.UTC(2026, 11, 7, 18, 0), eat: day2(21) }));
+  assert.ok(r.ok);
+  assert.equal(r.final.yeast, 0);
+  assert.equal(r.pref.water, Math.round(r.pref.flour * 0.45));
+});
+
+test('prefermento sin horas suficientes da error con hora límite', () => {
+  const r = PM.calculate(base({ preferment: 'biga', start: Date.UTC(2026, 11, 7, 9, 0), eat: Date.UTC(2026, 11, 7, 21, 0) }));
+  assert.equal(r.ok, false);
+  assert.ok(r.warnings.some(w => w.level === 'error' && /biga/.test(w.text)));
+});
+
+test('prefermento largo con calor va a la nevera', () => {
+  const r = PM.calculate(base({ preferment: 'poolish', temp: 26, start: Date.UTC(2026, 11, 7, 9, 0), eat: day2(21) }));
+  assert.ok(r.pref.fridgeH > 0);
+  assert.ok(r.steps.some(s => s.key === 'pref-fridge') && r.steps.some(s => s.key === 'pref-out'));
+});
+
+test('más horas de prefermento, menos levadura en él', () => {
+  const a = PM.calculate(base({ preferment: 'poolish', temp: 20, start: day2(1), eat: day2(21) }));
+  assert.equal(a.pref.fridgeH, 0);
+  const b = PM.calculate(base({ preferment: 'poolish', temp: 20, start: Date.UTC(2026, 11, 8, 5, 0), eat: day2(21) }));
+  assert.ok(a.pref.yeastPct < b.pref.yeastPct);
+});
+
+// ---------------------------------------------------------------------------
+// ¿Cuándo empiezo?
+// ---------------------------------------------------------------------------
+test('hora límite: empezar justo entonces no da error y un poco después sí', () => {
+  const eat = Date.UTC(2026, 11, 7, 21, 0);
+  const r = PM.calculate(base({ eat }));
+  assert.ok(r.latestStart < eat);
+  const atLimit = PM.calculate(base({ eat, start: r.latestStart }));
+  assert.ok(atLimit.ok, JSON.stringify(atLimit.warnings));
+  const late = PM.calculate(base({ eat, start: r.latestStart + 90 * 60e3 }));
+  assert.ok(!late.ok || late.pct.yeast > 1.5);
+});
+
+test('duración recomendada por estilo y prefermento', () => {
+  assert.equal(PM.recommendedHours('napolitana'), 24);
+  assert.equal(PM.recommendedHours('detroit'), 8);
+  assert.equal(PM.recommendedHours('ny', 'biga'), 24);
+});
+
+// ---------------------------------------------------------------------------
+// Algo ha cambiado
+// ---------------------------------------------------------------------------
+const H_ = 3600e3;
+function started(over) {
+  const input = base(Object.assign({ temp: 22, strategy: 'ambient' }, over));
+  return { input, res: PM.calculate(input) };
+}
+
+test('sin cambios: el plan sigue a temperatura ambiente', () => {
+  const { input, res } = started();
+  const now = res.fermStart + 2 * H_;
+  const p = PM.replan(res, input, { now, stage: 'bulk', since: res.fermStart, temp: 22, eat: res.eat });
+  assert.ok(p.ok);
+  assert.equal(p.mode, 'keep');
+});
+
+test('cena 4 h más tarde: mete la masa en la nevera', () => {
+  const { input, res } = started();
+  const now = res.fermStart + 3 * H_;
+  const p = PM.replan(res, input, { now, stage: 'bulk', since: res.fermStart, temp: 22, eat: res.eat + 4 * H_ });
+  assert.equal(p.mode, 'slow');
+  assert.ok(p.x > 3);
+  const fin = p.steps.find(s => s.key === 'r-fridge-in');
+  const fout = p.steps.find(s => s.key === 'r-fridge-out');
+  assert.ok(fin && fout && fout.time > fin.time);
+  const ball = p.steps.find(s => s.key === 'r-ball');
+  assert.ok(ball.time >= fout.time);
+  assert.equal(p.steps[p.steps.length - 1].key, 'eat');
+  assert.equal(p.steps[p.steps.length - 1].time, res.eat + 4 * H_);
+});
+
+test('cena adelantada con luz en el horno: acelera con la luz', () => {
+  const { input, res } = started({ temp: 22, ovenLight: true });
+  const now = res.fermStart + 2 * H_;
+  const p = PM.replan(res, input, { now, stage: 'bulk', since: res.fermStart, temp: 22, ovenLight: true, eat: res.eat - 2 * H_ });
+  assert.ok(['fast', 'late'].includes(p.mode));
+  assert.ok(p.steps.some(s => s.key === 'r-light'));
+  const pre = p.steps.find(s => s.key === 'preheat');
+  assert.ok(pre.alert);
+});
+
+test('cena muy adelantada: avisa de que no llega', () => {
+  const { input, res } = started();
+  const now = res.fermStart + 1 * H_;
+  const p = PM.replan(res, input, { now, stage: 'bulk', since: res.fermStart, temp: 22, eat: now + 3 * H_ });
+  assert.equal(p.mode, 'late');
+  assert.ok(p.readyAt > now);
+});
+
+test('ola de calor: va adelantada y frena con nevera', () => {
+  const { input, res } = started({ temp: 20 });
+  const now = res.fermStart + 4 * H_;
+  const p = PM.replan(res, input, { now, stage: 'bulk', since: res.fermStart, temp: 28, eat: res.eat });
+  assert.equal(p.mode, 'slow');
+});
+
+test('desde la nevera y va retrasada: sacar ya', () => {
+  const input = base({ temp: 22, strategy: 'mixed', eat: Date.UTC(2026, 11, 8, 21, 0) });
+  const res = PM.calculate(input);
+  const fin = res.steps.find(s => s.key === 'fridge-in').time;
+  const now = fin + 10 * H_;
+  const p = PM.replan(res, input, { now, stage: 'fridge', since: fin, temp: 22, eat: now + 5 * H_ });
+  assert.ok(p.steps.some(s => s.key === 'r-fridge-out' && s.time <= now + 5 * 60e3));
+});
+
+test('replan dos veces seguidas mantiene la coherencia', () => {
+  const { input, res } = started();
+  const now1 = res.fermStart + 2 * H_;
+  const p1 = PM.replan(res, input, { now: now1, stage: 'bulk', since: res.fermStart, temp: 22, eat: res.eat + 3 * H_ });
+  const res2 = Object.assign({}, res, { steps: p1.steps, segments: p1.segments, eat: p1.eat, bakeStart: p1.bakeStart });
+  const now2 = now1 + 1 * H_;
+  const st = PM.stageAt(res2, now2);
+  assert.equal(st.stage, 'fridge');
+  const p2 = PM.replan(res2, input, { now: now2, stage: st.stage, since: st.since, temp: 22, eat: p1.eat });
+  assert.ok(p2.ok);
+  assert.ok(['keep', 'slow'].includes(p2.mode), p2.mode);
+});
+
+test('prefermento sin usar: retrasar la cena lo manda a la nevera', () => {
+  const input = base({ preferment: 'poolish', start: Date.UTC(2026, 11, 7, 21, 0), eat: day2(21) });
+  const res = PM.calculate(input);
+  const now = res.pref.start + 2 * H_;
+  const p = PM.replan(res, input, { now, stage: 'pref', since: res.pref.start, temp: 22, eat: res.eat + 5 * H_ });
+  assert.ok(p.ok);
+  assert.ok(p.steps.some(s => s.key === 'r-pref-fridge'));
+  const knead = p.steps.find(s => s.key === 'knead' && s.time > now);
+  assert.equal(knead.time, res.pref.finalMix + 5 * H_);
+});
+
+test('si se bolea al sacar de la nevera, es un único paso', () => {
+  const { input, res } = started();
+  const now = res.fermStart + 3 * H_;
+  const p = PM.replan(res, input, { now, stage: 'bulk', since: res.fermStart, temp: 22, eat: res.eat + 4 * H_ });
+  const future = p.steps.filter(s => s.time > now);
+  const times = future.filter(s => s.key === 'r-fridge-out' || s.key === 'r-ball').map(s => s.time);
+  assert.equal(new Set(times).size, times.length, 'no debe haber dos pasos a la misma hora');
 });

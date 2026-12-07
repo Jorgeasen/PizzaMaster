@@ -10,6 +10,9 @@ Calculadora de masa de pizza: ingredientes, levadura y horario paso a paso segú
 - **Ingredientes al gramo** a partir del número de pizzas y el peso de cada bola, o de las medidas del molde en los estilos de bandeja.
 - **Levadura calculada** según las horas disponibles y la temperatura, para levadura seca de panadería, seca activa o fresca. Con cantidades diminutas propone el método de dilución.
 - **Fermentación automática, a temperatura ambiente o mixta** (ambiente + nevera). La automática elige la nevera cuando hay demasiadas horas para hacerlo todo a ambiente.
+- **Prefermentos: poolish y biga.** Ingredientes separados para el prefermento y la masa final. Si el prefermento tiene muchas horas o hace calor, pasa por la nevera.
+- **«Dime cuándo empezar»:** eliges la hora de comer y cuántas horas quieres que fermente, y te dice cuándo empezar. También indica la última hora a la que todavía da tiempo.
+- **Masa en marcha y «Algo ha cambiado»:** al empezar, la masa se guarda con su levadura. Si se mueve la cena o cambia la temperatura, recalcula el resto del horario: nevera si le sobra tiempo, luz del horno si le falta, o te avisa de cuándo estará lista.
 - **Horario inverso** desde la hora de comer: amasado, pliegues, nevera, boleado, salsa, precalentado y horno. Avisa en rojo si tienes que sacar la masa del horno antes de encenderlo.
 - **Temperatura del agua** recomendada para que la masa salga de amasar a unos 24 °C.
 - **Guía de montaje:** salsas calculadas para tus pizzas, queso según el horno, orden de los ingredientes y la prueba del dedo.
@@ -26,6 +29,8 @@ Calculadora de masa de pizza: ingredientes, levadura y horario paso a paso segú
    El último término hace que el calor pese más cuanto más larga es la fermentación. Se usa fuera del rango de la tabla, empalmada con su borde para que no haya saltos.
 3. **Nevera:** a 4 °C la masa fermenta a ~15 % de la velocidad que a 20 °C. Las horas de nevera se convierten en horas equivalentes a la temperatura de casa y se suman a las de ambiente.
 4. **Tipos:** seca activa ×1,25; fresca ×3.
+5. **Prefermentos:** el poolish lleva un 45 % de la levadura de una masa directa de las mismas horas; la biga, un 160 %. En la nevera un prefermento cuenta el doble que una masa (tarda en enfriarse). La masa final lleva levadura extra solo si el prefermento es menos del 50 % de la harina.
+6. **Recalcular:** cada tramo de fermentación suma «trabajo» (horas equivalentes a 20 °C, con la velocidad de la fórmula y 0,15 en nevera). Al cambiar algo se compara lo que lleva la masa con lo que le falta y se reparte el tiempo disponible entre nevera y ambiente.
 
 ## Publicarla en GitHub Pages
 

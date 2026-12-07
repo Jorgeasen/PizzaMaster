@@ -1,4 +1,4 @@
-﻿/* PizzaMaster: motor de cálculo puro (sin DOM).
+/* PizzaMaster: motor de cálculo puro (sin DOM).
  * Funciona en el navegador (window.PM) y en Node (module.exports) para poder testearlo.
  */
 (function (root) {
@@ -135,6 +135,57 @@
     return FRIDGE_AT_20 / Math.pow(Math.exp(FIT.b), T - 20);
   }
 
+  /** Velocidad de fermentación relativa a 20 °C (1 = una hora a 20 °C por hora). */
+  function rate(T) { return Math.exp(FIT.b * (T - 20)); }
+
+  /** "Trabajo" de fermentación (horas equivalentes a 20 °C) de unos tramos, hasta un instante. */
+  function work(segments, until) {
+    return segments.reduce((sum, g) => {
+      if (g.work != null) return g.to <= until ? sum + g.work : sum + g.work * Math.max(0, until - g.from) / Math.max(1, g.to - g.from);
+      const to = Math.min(g.to, until);
+      if (to <= g.from) return sum;
+      return sum + (to - g.from) / H * (g.fridge ? FRIDGE_AT_20 : rate(g.T));
+    }, 0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Prefermentos
+  // ---------------------------------------------------------------------------
+  // k: cuánta levadura lleva el prefermento (sobre SU harina) respecto a una masa directa
+  // de las mismas horas. El poolish (100 % agua) va rápido; la biga (45 %) va lenta.
+  const PREFERMENTS = {
+    poolish: {
+      id: 'poolish', name: 'Poolish', the: 'el poolish', a: 'un poolish', hyd: 100, pct: [20, 50], def: 30, k: 0.45,
+      hours: [8, 24], yeastMin: 0.03, yeastMax: 1,
+      limit: (T) => (T <= 18 ? 18 : T <= 21 ? 16 : T <= 24 ? 12 : 10),
+      ready: 'Está listo cuando ha doblado, está lleno de burbujas y el centro empieza a hundirse.',
+    },
+    biga: {
+      id: 'biga', name: 'Biga', the: 'la biga', a: 'una biga', hyd: 45, pct: [30, 100], def: 50, k: 1.6,
+      hours: [12, 48], yeastMin: 0.1, yeastMax: 1.5,
+      limit: (T) => (T <= 18 ? 24 : T <= 21 ? 18 : T <= 24 ? 14 : 12),
+      ready: 'Está lista cuando ha crecido, está esponjosa por dentro y huele un poco a yogur o a vino.',
+    },
+  };
+
+  // Duración recomendada (de empezar a comer) para el modo "¿cuándo empiezo?"
+  function recommendedHours(styleId, prefId) {
+    if (prefId === 'poolish') return 18;
+    if (prefId === 'biga') return 24;
+    return { napolitana: 24, ny: 24, romana: 24, detroit: 8 }[styleId] || 12;
+  }
+
+  /** Mínimo de horas a T °C para no pasar del 1,5 % de levadura (masa exprés). */
+  function minHoursAt(T) {
+    let lo = 1, hi = 48;
+    if (yeastPct(T, lo).pct <= 1.5) return lo;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (yeastPct(T, mid).pct > 1.5) lo = mid; else hi = mid;
+    }
+    return Math.max(2.5, hi);
+  }
+
   /** Cantidades pequeñas en medidas caseras. */
   function yeastMeasure(grams, typeId) {
     const t = YEAST_TYPES[typeId];
@@ -258,8 +309,18 @@
       style, oven, ovenId, n, unitWeight, unitLabel, total, diameter, pan, kneading, kneadMin,
       yeastTypeId: yeastType, yeastType: YEAST_TYPES[yeastType], hydration: hyd,
       pct: { flour: 100, water: hyd, salt: style.salt, oil, sugar },
-      warnings, steps: [], ok: true,
+      warnings, steps: [], ok: true, eat, bakeStart,
     };
+
+    // Última hora a la que todavía se puede empezar (masa exprés, 1,5 % de levadura)
+    const pf = PREFERMENTS[input.preferment] || null;
+    {
+      const fT = !!input.ovenLight && T <= 21 ? 24 : T;
+      const lead = pf
+        ? (pf.hours[0] + (hyd >= 72 ? 1.75 : 1) + ballingOffset(fT)) * H + kneadMin * MIN
+        : minHoursAt(fT) * H + kneadMin * MIN;
+      out.latestStart = isFinite(eat) ? r5(bakeStart - lead) : null;
+    }
 
     if (!isFinite(start) || !isFinite(eat) || eat <= start) {
       out.ok = false;
@@ -278,6 +339,8 @@
     if (!input.ovenLight && T <= 20) {
       warn('tip', 'Hace fresco. Si tu horno tiene luz, dentro con la luz encendida (y el horno apagado) se mantiene a ~23–24 °C: una cámara de fermentación casera.');
     }
+
+    if (pf) return calcPreferment(out, input, pf, { T, fermT, useLight, start, eat, bakeStart, bakeInfo, kneadMin, hyd });
 
     // ---- Estrategia
     const limit = ambientLimit(fermT);
@@ -343,6 +406,90 @@
     return out;
   }
 
+  function calcPreferment(out, input, pf, c) {
+    const warn = (level, text) => out.warnings.push({ level, text });
+    const pct = clamp(Number(input.prefPct) || pf.def, pf.pct[0], pf.pct[1]);
+    const yt = out.yeastTypeId, factor = YEAST_TYPES[yt].factor;
+
+    // Masa final: reposo corto en bloque + bolas
+    const bulkFinalH = c.hyd >= 72 ? 1.75 : 1;
+    const ballOff = ballingOffset(c.fermT);
+    const F = bulkFinalH + ballOff;
+    const finalMix = r5(c.bakeStart - F * H - c.kneadMin * MIN);
+    const P = (finalMix - c.start) / H;
+
+    if (P < pf.hours[0]) {
+      out.ok = false;
+      warn('error', `${cap(pf.the)} necesita al menos ${pf.hours[0]} h antes del amasado final. Para comer a esa hora tendrías que prepararlo antes de las ${fmtClock(out.latestStart)} (${dayHint(out.latestStart, c.start)}). Empieza antes o usa masa directa.`);
+    }
+    const Puse = Math.max(P, pf.hours[0]);
+    if (Puse > pf.hours[1]) {
+      warn('warn', `${fmtHours(Puse)} es mucho tiempo para ${pf.a}: aunque vaya a la nevera, pierde fuerza. Mejor prepáralo más tarde.`);
+    }
+
+    // ¿Prefermento a temperatura ambiente o con nevera?
+    let prefFridgeH = 0;
+    if (Puse > pf.limit(c.fermT)) prefFridgeH = Math.max(0, Puse - 2); // 1 h fuera, nevera, 1 h fuera antes de usarlo
+    // Un prefermento tarda en enfriarse y sigue activo en la nevera: cuenta el doble que una masa
+    const hEffPref = prefFridgeH ? 2 + prefFridgeH * 2 * fridgeFactor(c.fermT) : Puse;
+    const prefPctInstant = clamp(yeastPct(c.fermT, hEffPref).pct * pf.k, pf.yeastMin, pf.yeastMax);
+
+    // Levadura extra en la masa final: hace falta con poco prefermento, nada a partir del 50 %
+    const finalPctInstant = yeastPct(c.fermT, F).pct * Math.max(0, 1 - pct / 50);
+
+    const totalTyped = (prefPctInstant * pct / 100 + finalPctInstant) * factor;
+    finishWeights(out, totalTyped);
+    out.dilution = null;
+
+    const W = out.weights;
+    const pFlour = Math.round(W.flour * pct / 100);
+    const pWater = Math.round(pFlour * pf.hyd / 100);
+    const pYeast = pFlour * prefPctInstant * factor / 100;
+    const fYeast = W.flour * finalPctInstant * factor / 100;
+    const dil = (g) => (yt !== 'fresh' && g > 0 && g < 0.3 ? { mix: Math.max(1, Math.round(g * 100)) } : null);
+
+    out.pref = {
+      id: pf.id, name: pf.name, the: pf.the, pct, hyd: pf.hyd, hours: Puse, fridgeH: prefFridgeH, finalMix, start: c.start,
+      flour: pFlour, water: pWater, yeast: round(pYeast, 2), yeastPct: prefPctInstant * factor,
+      yeastMeasure: yeastMeasure(pYeast, yt), dilution: dil(pYeast), ready: pf.ready,
+    };
+    out.final = {
+      flour: W.flour - pFlour, water: W.water - pWater, salt: W.salt, oil: W.oil, sugar: W.sugar,
+      yeast: round(fYeast, 2), yeastMeasure: fYeast >= 0.01 ? yeastMeasure(fYeast, yt) : '', dilution: dil(fYeast),
+    };
+
+    out.strategy = 'pref';
+    out.bulkFirstH = bulkFinalH;
+    out.fermT = c.fermT;
+    out.useLight = c.useLight;
+    out.totalH = (c.bakeStart - c.start) / H;
+    out.ambientH = F;
+    out.fridgeH = 0;
+    out.hEff = F;
+    out.fridgeFactor = fridgeFactor(c.fermT);
+    out.yeastSource = 'prefermento';
+    out.yeastPctInstant = finalPctInstant;
+
+    out.water = waterAdvice(c.T, out.kneading);
+    if (pf.id === 'biga' && c.T > 20) out.water.prefNote = 'Para la biga, agua fría de la nevera: tiene que fermentar fresca.';
+    if (out.kneading === 'mixer' && c.hyd >= 68) out.waterReserve = Math.round(out.final.water * 0.15);
+
+    buildSchedule(out, input, {
+      start: finalMix, eat: c.eat, fermStart: finalMix + c.kneadMin * MIN, bakeStart: c.bakeStart,
+      ballOff, bulkFirstH: bulkFinalH, bakeInfo: c.bakeInfo,
+    });
+    return out;
+  }
+
+  function dayHint(ms, ref) {
+    const a = new Date(ms), b = new Date(ref);
+    const d = Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(b.getFullYear(), b.getMonth(), b.getDate())) / (24 * H));
+    if (d === 0) return 'ese mismo día';
+    if (d === -1) return 'el día antes';
+    if (d < -1) return `${-d} días antes`;
+    return 'después';
+  }
+
   function finishWeights(out, yeastPctValue) {
     const p = out.pct;
     const S = 100 + p.water + p.salt + p.oil + p.sugar + yeastPctValue;
@@ -368,18 +515,47 @@
   function buildSchedule(out, input, t) {
     const s = out.steps;
     const add = (time, key, title, detail, opts) => s.push(Object.assign({ time, key, title, detail, alarm: true }, opts || {}));
-    const style = out.style, isPan = style.shape === 'pan';
+    const style = out.style;
     const hiHyd = out.hydration >= 68;
-    const fresh = input.cheese === 'fresh';
     const ballTime = r5(t.bakeStart - t.ballOff * H);
+    const pref = out.pref;
+
+    // Prefermento
+    if (pref) {
+      const cold = pref.fridgeH > 0;
+      const y = `${fmtG(pref.yeast)} g de levadura (${pref.yeastMeasure})`;
+      let txt = pref.id === 'poolish'
+        ? `Mezcla ${pref.flour} g de harina, ${pref.water} g de agua y ${y} con una cuchara, hasta que no queden grumos. Tapa con film.`
+        : `Disuelve ${y} en ${pref.water} g de agua${out.water && out.water.prefNote ? ' fría' : ''} y échala sobre ${pref.flour} g de harina. Mezcla solo 1–2 min: tiene que quedar grumosa, sin amasar. Tapa sin apretar.`;
+      if (pref.dilution) txt += ` Para pesar tan poca levadura usa el método de dilución: 1 g en 100 g de agua y añade ${pref.dilution.mix} g de esa mezcla (réstalos del agua).`;
+      if (out.yeastTypeId === 'active') txt = 'Hidrata antes la levadura 10 min en un poco del agua templada. ' + txt;
+      const lo = pref.id === 'biga' ? 'Déjala' : 'Déjalo';
+      txt += cold ? ` ${lo} 1 h a temperatura ambiente y luego a la nevera.` : ` ${lo} a temperatura ambiente.`;
+      add(pref.start, 'pref', `Preparar ${pref.the}`, txt, { duration: 10 });
+      if (cold) {
+        add(r5(pref.start + H + 4 * MIN), 'pref-fridge', `${pref.name} a la nevera`, pref.id === 'biga' ? 'Bien tapada, en la parte de abajo de la nevera.' : 'Bien tapado, en la parte de abajo de la nevera.');
+        add(r5(pref.finalMix - H), 'pref-out', `Sacar ${pref.the} de la nevera`, `Una hora antes de amasar, para que coja temperatura. ${pref.ready}`);
+      }
+    }
 
     // Amasado
     const knead = [];
-    if (out.kneading === 'mixer') {
+    const fw = pref ? out.final : out.weights;
+    if (pref) {
+      const extra = out.final.yeast >= 0.01 ? ` con ${fmtG(out.final.yeast)} g de levadura (${out.final.yeastMeasure})` : '';
+      if (pref.id === 'poolish') {
+        knead.push(`Disuelve el poolish en el agua de la masa final (${fw.water} g)${extra}. Añade la harina restante (${fw.flour} g) y amasa hasta integrar.`);
+      } else {
+        knead.push(`Trocea la biga en el bol. Añade el agua (${fw.water} g)${extra} poco a poco mientras amasas, hasta que la biga se deshaga. Añade la harina restante (${fw.flour} g).`);
+      }
+      if (out.final.dilution) knead.push(`Para pesar tan poca levadura: 1 g en 100 g de agua y añade ${out.final.dilution.mix} g de esa mezcla.`);
+      if (hiHyd) knead.push('Si la masa está muy hidratada, guarda un poco de agua y échala con la sal.');
+      knead.push('Añade la sal y amasa hasta que la masa esté lisa y elástica.');
+    } else if (out.kneading === 'mixer') {
       if (hiHyd) {
         knead.push(`Echa la harina, la levadura y el agua menos ${out.waterReserve} g que reservas.`);
         knead.push('Amasa en tandas: 3 min en marcha y 2 min de reposo, unas 3 veces.');
-        knead.push(`Añade la sal junto con el agua reservada, poco a poco, hasta que la masa la absorba.`);
+        knead.push('Añade la sal junto con el agua reservada, poco a poco, hasta que la masa la absorba.');
       } else {
         knead.push('Echa el agua y disuelve la levadura. Añade la harina y amasa 3–4 min a velocidad baja.');
         knead.push('Añade la sal y sigue 6–8 min hasta que la masa esté lisa y se despegue del bol.');
@@ -390,11 +566,12 @@
       knead.push('Añade la sal y amasa 10–12 min, hasta que la masa esté lisa y elástica.');
     }
     if (out.pct.oil > 0) knead.push('El aceite va al final, poco a poco, cuando la sal ya esté integrada.');
-    if (out.yeastTypeId === 'active') knead.unshift('Antes de empezar, hidrata la levadura 10 min en un poco del agua templada.');
-    add(t.start, 'knead', 'Amasar', knead.join(' '), { duration: out.kneadMin });
+    if (!pref && out.yeastTypeId === 'active') knead.unshift('Antes de empezar, hidrata la levadura 10 min en un poco del agua templada.');
+    add(t.start, 'knead', pref ? 'Amasado final' : 'Amasar', knead.join(' '), { duration: out.kneadMin });
 
     // Reposo en bloque: hasta la nevera (mixta) o hasta bolear
-    const bulkEnd = out.strategy === 'mixed' ? r5(t.fermStart + t.bulkFirstH * H + 4 * MIN) : ballTime;
+    const mixed = out.strategy === 'mixed';
+    const bulkEnd = mixed ? r5(t.fermStart + t.bulkFirstH * H + 4 * MIN) : ballTime;
 
     // Pliegues para masas muy hidratadas (solo los que caben antes de la nevera o de bolear)
     if (out.hydration >= 72) {
@@ -408,43 +585,65 @@
 
     let bulk = `En un tupper hermético ligeramente aceitado, durante ${fmtHours((bulkEnd - t.fermStart) / H)}.`;
     if (out.useLight) bulk += ' Mételo en el horno apagado con solo la luz encendida: se mantiene a ~23–24 °C.';
-    add(t.fermStart, 'bulk', 'Reposo en bloque', bulk, { alarm: false });
+    add(t.fermStart, 'bulk', 'Reposo en bloque', bulk, { alarm: false, stage: 'bulk' });
 
-    if (out.strategy === 'mixed') {
+    if (mixed) {
       add(bulkEnd, 'fridge-in', 'A la nevera',
-        `Mete el tupper bien cerrado en la nevera (unos 4 °C) durante ${fmtHours(out.fridgeH)}. En la parte de abajo, no en la puerta.`);
+        `Mete el tupper bien cerrado en la nevera (unos 4 °C) durante ${fmtHours(out.fridgeH)}. En la parte de abajo, no en la puerta.`,
+        { stage: 'fridge' });
     }
 
     // Boleado / molde
-    let ballTitle, ballText;
-    if (style.id === 'detroit') {
-      ballTitle = out.strategy === 'mixed' ? 'Sacar de la nevera y pasar al molde' : 'Pasar al molde';
-      ballText = `Unta cada molde con ${out.panOil} ml de aceite. Pon la masa y estírala con los dedos hacia las esquinas. Si se encoge, déjala 20–30 min y vuelve a estirar. Tapa y deja fermentar ${fmtHours(t.ballOff)}.`;
-    } else if (style.id === 'romana') {
-      ballTitle = out.strategy === 'mixed' ? 'Sacar de la nevera y pasar a la bandeja' : 'Pasar a la bandeja';
-      ballText = `Unta la bandeja con ${out.panOil} ml de aceite. Vuelca la masa con cuidado de no desgasificarla y estírala con las yemas de los dedos. Si se resiste, espera 20 min y termina de estirar. Tapa ${fmtHours(t.ballOff)}.`;
-    } else {
-      ballTitle = out.strategy === 'mixed' ? 'Sacar de la nevera y bolear' : 'Bolear';
-      ballText = `Divide la masa en ${out.n} ${out.n === 1 ? 'pieza' : 'piezas'} de ${out.unitWeight} g y haz bolas con la superficie tensa. Déjalas tapadas en un recipiente aceitado ${fmtHours(t.ballOff)}, hasta el horno.`;
-      if (out.strategy === 'mixed') ballText += ' La masa fría se bolea mejor: hazlo nada más sacarla.';
-    }
+    const b = ballStep(out, mixed, t.ballOff);
+    let ballText = b.text;
     if (out.useLight) ballText += ' Pueden seguir dentro del horno con la luz encendida.';
-    add(ballTime, 'ball', ballTitle, ballText);
+    add(ballTime, 'ball', b.title, ballText, { stage: 'balls' });
 
-    // Mozzarella fresca
-    if (fresh) {
+    // Tramos de fermentación (para recalcular si algo cambia)
+    const fT = out.fermT;
+    out.segments = mixed
+      ? [{ from: t.fermStart, to: bulkEnd, T: fT }, { from: bulkEnd, to: ballTime, fridge: true }, { from: ballTime, to: t.bakeStart, T: fT }]
+      : [{ from: t.fermStart, to: t.bakeStart, T: fT }];
+    out.targetWork = work(out.segments, Infinity);
+    out.fermStart = t.fermStart;
+
+    tailSteps(out, input, { bakeStart: t.bakeStart, eat: t.eat, bakeInfo: t.bakeInfo }, add, out.useLight);
+    s.sort((a, b2) => a.time - b2.time);
+  }
+
+  function ballStep(out, fromFridge, ballOff) {
+    const style = out.style;
+    const dur = ballOff != null ? fmtHours(ballOff) : null;
+    if (style.id === 'detroit') {
+      return {
+        title: fromFridge ? 'Sacar de la nevera y pasar al molde' : 'Pasar al molde',
+        text: `Unta cada molde con ${out.panOil} ml de aceite. Pon la masa y estírala con los dedos hacia las esquinas. Si se encoge, déjala 20–30 min y vuelve a estirar. Tapa${dur ? ` y deja fermentar ${dur}` : ' hasta el horno'}.`,
+      };
+    }
+    if (style.id === 'romana') {
+      return {
+        title: fromFridge ? 'Sacar de la nevera y pasar a la bandeja' : 'Pasar a la bandeja',
+        text: `Unta la bandeja con ${out.panOil} ml de aceite. Vuelca la masa con cuidado de no desgasificarla y estírala con las yemas de los dedos. Si se resiste, espera 20 min y termina de estirar. Tapa${dur ? ` ${dur}` : ' hasta el horno'}.`,
+      };
+    }
+    let text = `Divide la masa en ${out.n} ${out.n === 1 ? 'pieza' : 'piezas'} de ${out.unitWeight} g y haz bolas con la superficie tensa. Déjalas tapadas en un recipiente aceitado${dur ? ` ${dur}` : ''}, hasta el horno.`;
+    if (fromFridge) text += ' La masa fría se bolea mejor: hazlo nada más sacarla.';
+    return { title: fromFridge ? 'Sacar de la nevera y bolear' : 'Bolear', text };
+  }
+
+  /** Pasos comunes del final: mozzarella, salsa, precalentado, horno y comer. */
+  function tailSteps(out, input, t, add, lightAlert) {
+    const style = out.style, isPan = style.shape === 'pan';
+    if (input.cheese === 'fresh') {
       add(t.bakeStart - 3 * H, 'drain', 'Escurrir la mozzarella',
         'Corta la mozzarella fresca en bastones y déjala escurriendo en un colador dentro de la nevera. Así no encharca la base.');
     }
-
-    // Salsa
     add(t.bakeStart - 75 * MIN, 'sauce', 'Preparar la salsa',
       out.ovenId === 'home' && !isPan && style.id !== 'napolitana'
         ? 'Prepárala ahora para que esté a temperatura ambiente al montar. Si queda aguada, redúcela 10 min a fuego suave.'
         : 'Prepárala ahora para que esté a temperatura ambiente al montar: nunca recién salida de la nevera.',
       { alarm: false });
 
-    // Precalentar
     const preheat = t.bakeStart - out.oven.preheatMin * MIN;
     let pre = out.ovenId === 'high'
       ? 'Enciéndelo al máximo (en hornos tipo Ariete, nivel 4–4,5). Necesita unos 30 min para que la piedra coja temperatura.'
@@ -453,16 +652,168 @@
         : 'Enciéndelo a 250–275 °C arriba y abajo, con una bandeja boca abajo en la posición más baja. Unos 45 min, para que la bandeja acumule calor.';
     pre += ' Saca también el queso de la nevera para que no entre frío al horno.';
     add(preheat, 'preheat', 'Precalentar el horno', pre,
-      { alert: out.useLight ? '¡Saca el tupper del horno antes de encenderlo!' : null });
+      { alert: lightAlert ? '¡Saca el tupper del horno antes de encenderlo!' : null });
 
-    // Hornear
     const lastOut = t.bakeStart + out.n * t.bakeInfo.min * MIN;
     let bake = (isPan ? '' : 'Estira, monta y hornea. ') + t.bakeInfo.text;
     if (out.n > 1 && !isPan) bake += ` Una detrás de otra, la última saldrá hacia las ${fmtClock(lastOut)}.`;
     add(t.bakeStart, 'bake', isPan ? 'Al horno' : 'Estirar y hornear', bake);
     add(t.eat, 'eat', 'A comer', '', { alarm: false });
+  }
 
-    s.sort((a, b) => a.time - b.time);
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function fmtG(g) { return String(round(g, 2)).replace('.', ','); }
+
+  // ---------------------------------------------------------------------------
+  // Algo ha cambiado: recalcular una masa en marcha
+  // ---------------------------------------------------------------------------
+  /**
+   * res: resultado congelado de calculate() (masa en marcha). input: su entrada.
+   * ch: { now, stage: 'pref'|'bulk'|'fridge'|'balls', since, temp, ovenLight, eat }
+   * Devuelve { ok, steps (historia + nuevo plan), segments, note, warnings, eat, bakeStart, mode }.
+   */
+  function replan(res, input, ch) {
+    const warnings = [];
+    const warn = (level, text) => warnings.push({ level, text });
+    const now = ch.now != null ? ch.now : Date.now();
+    const T0 = Math.ceil(now / (5 * MIN)) * 5 * MIN;
+    const bakeInfo = BAKE[res.ovenId][res.style.id] || BAKE.home[res.style.id];
+    const eat = Number(ch.eat);
+    const bakeStart = r5(eat - bakeInfo.min * MIN);
+    const A = (bakeStart - now) / H;
+    if (!(A >= 0.75)) {
+      return { ok: false, warnings: [{ level: 'error', text: 'La nueva hora de comer está demasiado cerca: hacen falta al menos 45 min para precalentar y hornear.' }] };
+    }
+    const history = res.steps.filter(s => s.time <= now && s.key !== 'eat');
+    const steps = [];
+    const add = (time, key, title, detail, opts) => steps.push(Object.assign({ time, key, title, detail, alarm: true }, opts || {}));
+    const Tn = Number(ch.temp);
+    const light0 = !!ch.ovenLight && Tn <= 21;
+
+    // --- El prefermento aún no se ha usado: se mueve el amasado final
+    if (res.pref && ch.stage === 'pref' && now < res.pref.finalMix) {
+      const delta = bakeStart - res.bakeStart;
+      let finalMix = r5(res.pref.finalMix + delta);
+      if (finalMix < T0) finalMix = T0;
+      const shift = finalMix - res.pref.finalMix;
+      res.steps.filter(s => s.time > now && !s.key.startsWith('pref') && s.key !== 'eat').forEach(s => {
+        add(s.key === 'knead' ? finalMix : s.time + delta, s.key, s.title, s.detail, { alarm: s.alarm, minor: s.minor, alert: s.alert, stage: s.stage, duration: s.duration });
+      });
+      add(eat, 'eat', 'A comer', '', { alarm: false });
+      let note;
+      if (shift >= 2 * H) {
+        add(T0, 'r-pref-fridge', `${res.pref.name} a la nevera ya`, `Así aguanta ${fmtHours(shift / H)} más sin pasarse.`);
+        add(r5(finalMix - H), 'r-pref-out', `Sacar ${res.pref.the} de la nevera`, 'Una hora antes de amasar.');
+        note = `Retrasado ${fmtHours(shift / H)}: ${res.pref.the} espera en la nevera.`;
+      } else if (shift <= -2 * H) {
+        note = `Adelantado ${fmtHours(-shift / H)}: ${res.pref.the} tendrá menos horas.`;
+        warn('warn', `${cap(res.pref.the)} tendrá menos tiempo. ${light0 ? 'Ponlo ya en el horno apagado con la luz encendida para acelerarlo. ' : 'Ponlo en el sitio más cálido de la casa. '}Si al amasar aún no está listo, úsalo igualmente: la masa saldrá algo menos aromática.`);
+        if (light0) add(T0, 'r-light', 'Al horno con la luz', `Mete ${res.pref.the} en el horno apagado con solo la luz encendida.`);
+      } else {
+        note = shift === 0 ? 'Sin cambios en el horario.' : `Horario movido ${fmtHours(Math.abs(shift) / H)}.`;
+      }
+      if (Tn !== res.fermT) warn('info', 'El cambio de temperatura afecta al prefermento: guíate por su aspecto. ' + res.pref.ready);
+      const segments = res.segments.map(g => Object.assign({}, g, { from: g.from + delta, to: g.to + delta }));
+      return finish({ note, mode: 'shift', segments });
+    }
+
+    // --- Masa ya amasada
+    const stage = ch.stage === 'pref' ? 'bulk' : ch.stage;
+    const since = Math.min(Number(ch.since) || now, now);
+    const W = res.targetWork != null ? res.targetWork : work(res.segments, Infinity);
+    let Tb = light0 ? 24 : Tn;
+    const fromFridge = stage === 'fridge';
+    const sinceRate = fromFridge ? FRIDGE_AT_20 : rate(Tb);
+    const D = work(res.segments, since) + Math.max(0, now - since) / H * sinceRate;
+    const Rem = Math.max(0, W - D);
+    let ra = rate(Tb);
+    const rf = FRIDGE_AT_20;
+    const tol = Math.max(0.75, 0.12 * A);
+    let need = Rem / ra;
+    let x = 0, mode = 'keep', readyAt = null;
+    const minTail = 2.5;
+
+    if (A > need + tol) {
+      mode = 'slow';
+      x = (ra * A - Rem) / (ra - rf);
+      if (A - x < minTail) {
+        x = Math.max(0, A - minTail);
+        const over = (D + x * rf + (A - x) * ra - W) / W;
+        if (over > 0.15) warn('warn', 'Aun con la nevera, la masa va adelantada y puede llegar algo pasada. Hornéala en cuanto pase la prueba del dedo.');
+      }
+      if (x < 1) { mode = 'keep'; x = 0; }
+    } else if (A < need - tol) {
+      if (ch.ovenLight && Tb < 24) { Tb = 24; ra = rate(24); need = Rem / ra; }
+      if (A < need - tol) {
+        mode = 'late';
+        readyAt = now + need * H;
+        warn('warn', `La masa no llegará a su punto a tiempo: calculo que estará lista hacia las ${fmtClock(readyAt)}. Puedes hornear a tu hora con una masa algo menos aireada, o retrasar la cena.`);
+      } else mode = 'fast';
+    }
+    const light = !!ch.ovenLight && Tb === 24 && Tn < 24;
+    const isPan = res.style.shape === 'pan';
+    const what = stage === 'balls' ? (isPan ? (res.style.id === 'detroit' ? 'el molde' : 'la bandeja') : 'las bolas') : 'la masa';
+
+    let ambStart = now;
+    let outStep = null;
+    if (x > 0) {
+      if (fromFridge) add(T0, 'r-stay', 'Sigue en la nevera', `Déjala en la nevera ${fmtHours(x)} más para frenarla.`, { alarm: false });
+      else add(T0, 'r-fridge-in', 'A la nevera ya', `Mete ${what} en la nevera, bien tapada, durante ${fmtHours(x)}. Así frenas la fermentación.`);
+      ambStart = r5(now + x * H);
+      add(ambStart, 'r-fridge-out', 'Sacar de la nevera',
+        `Saca ${what} de la nevera${light ? ' y métela en el horno apagado con la luz encendida' : ''}. Necesita ${fmtHours((bakeStart - ambStart) / H)} a temperatura ambiente antes del horno.`);
+      outStep = steps[steps.length - 1];
+    } else if (fromFridge) {
+      ambStart = T0;
+      add(T0, 'r-fridge-out', 'Sacar de la nevera ya', `Saca ${what} de la nevera${light ? ' y métela en el horno apagado con la luz encendida' : ''}.`);
+      outStep = steps[steps.length - 1];
+    } else if (light && mode !== 'keep') {
+      add(T0, 'r-light', 'Al horno con la luz', `Mete ${what} en el horno apagado con solo la luz encendida (~24 °C) para acelerar la fermentación.`);
+    }
+
+    let ballTime = null;
+    if (stage !== 'balls') {
+      const cold = x > 0 || fromFridge;
+      const off = ballingOffset(Tb) + (cold ? 0.5 : 0);
+      ballTime = Math.max(r5(bakeStart - off * H), Math.ceil(ambStart / (5 * MIN)) * 5 * MIN);
+      if (ballTime < T0) ballTime = T0;
+      // Si se bolea justo al sacarla de la nevera, es un único paso
+      const merged = outStep && ballTime === outStep.time;
+      if (merged) steps.splice(steps.indexOf(outStep), 1);
+      const b = ballStep(res, merged, null);
+      add(ballTime, 'r-ball', ballTime <= T0 ? `${b.title} ahora` : b.title, b.text + (light && merged ? ' Después, al horno apagado con la luz encendida.' : ''));
+    }
+    tailSteps(res, input, { bakeStart, eat, bakeInfo }, add, light);
+
+    const segments = [{ from: res.fermStart, to: now, work: D }];
+    if (x > 0) segments.push({ from: now, to: ambStart, fridge: true });
+    segments.push({ from: ambStart, to: bakeStart, T: Tb });
+
+    const note = {
+      keep: 'Va bien: sigue el horario sin nevera extra.',
+      slow: `Le sobra tiempo: ${fmtHours(x)} de nevera para frenarla.`,
+      fast: 'Le falta tiempo: al horno con la luz para acelerarla.',
+      late: `Le falta tiempo: estará lista hacia las ${readyAt ? fmtClock(readyAt) : ''}.`,
+    }[mode];
+    return finish({ note, mode, segments, x, readyAt, fermT: Tb, useLight: light });
+
+    function finish(extra) {
+      steps.sort((a, b) => a.time - b.time);
+      return Object.assign({ ok: true, steps: history.concat(steps), warnings, eat, bakeStart }, extra);
+    }
+  }
+
+  /** Etapa en la que debería estar la masa según el plan, y desde cuándo. */
+  function stageAt(res, now) {
+    if (res.pref && now < res.pref.finalMix) return { stage: 'pref', since: res.pref.start };
+    let cur = { stage: 'bulk', since: res.fermStart || now };
+    res.steps.forEach(s => {
+      if (s.time > now) return;
+      if (s.key === 'fridge-in' || s.key === 'r-fridge-in') cur = { stage: 'fridge', since: s.time };
+      else if (s.key === 'r-fridge-out' || s.key === 'r-light') cur = { stage: cur.stage === 'fridge' ? 'bulk' : cur.stage, since: s.time };
+      else if (s.key === 'ball' || s.key === 'r-ball') cur = { stage: 'balls', since: s.time };
+    });
+    return cur;
   }
 
   // ---------------------------------------------------------------------------
@@ -546,9 +897,10 @@
   }
 
   const PM = {
-    STYLES, OVENS, BAKE, YEAST_TYPES, TABLE, TABLE_T, TABLE_H, MEASURED, FIT,
+    STYLES, OVENS, BAKE, YEAST_TYPES, PREFERMENTS, TABLE, TABLE_T, TABLE_H, MEASURED, FIT,
     yeastFormula, yeastPct, tableLookup, fridgeFactor, yeastMeasure, waterAdvice,
     ambientLimit, calculate, toppings, diameterFor, fmtHours, fmtClock,
+    recommendedHours, minHoursAt, replan, stageAt, rate, work,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = PM;

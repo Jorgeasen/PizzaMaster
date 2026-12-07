@@ -8,13 +8,15 @@
 
   const KEY_SETTINGS = 'pm.settings.v1';
   const KEY_RECIPES = 'pm.recipes.v1';
-  const KEY_ALARMS = 'pm.alarms.v1';
+  const KEY_ALARMS = 'pm.alarms.v2';
+  const KEY_ACTIVE = 'pm.active.v1';
   const KEY_THEME = 'pm.theme';
 
   // ---------------------------------------------------------------------------
   // Utilidades
   // ---------------------------------------------------------------------------
   const nf = (v, d = 0) => Number(v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false });
+  const nfT = (t) => nf(t, t % 1 ? 1 : 0);
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* modo privado */ } };
@@ -22,7 +24,9 @@
   const toLocalInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const fromLocalInput = (s) => { const t = new Date(s).getTime(); return isNaN(t) ? null : t; };
   const ceil5 = (ms) => Math.ceil(ms / (5 * MIN)) * 5 * MIN;
+  const floor5 = (ms) => Math.floor(ms / (5 * MIN)) * 5 * MIN;
   const icons = () => { if (window.lucide) window.lucide.createIcons(); };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
 
   const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   function dayLabel(ms) {
@@ -38,15 +42,16 @@
   }
   function shortDay(ms) {
     const l = dayLabel(ms);
-    return l.startsWith('Hoy') ? 'Hoy' : l.startsWith('Mañana') ? 'Mañana' : l;
+    return l.startsWith('Hoy') ? 'Hoy' : l.startsWith('Mañana') ? 'Mañana' : l.startsWith('Ayer') ? 'Ayer' : l;
   }
+  const when = (ms) => `${shortDay(ms).toLowerCase()} a las ${PM.fmtClock(ms)}`;
 
   let toastTimer;
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3600);
   }
 
   // ---------------------------------------------------------------------------
@@ -65,13 +70,16 @@
     style: 'napolitana', count: 4, ballWeight: 280, panL: 35, panW: 25, hydration: 65,
     oven: 'home', kneading: 'mixer', yeastType: 'instant', cheese: 'low',
     semolina: false, ovenLight: false, temp: 22, strategy: 'auto',
+    preferment: 'none', prefPct: 30, planMode: 'start', durationH: 24,
   };
   const PERSISTED = Object.keys(DEFAULTS);
 
   const state = Object.assign({}, DEFAULTS, load(KEY_SETTINGS, {}), defaultTimes());
 
-  // Recetas compartidas por enlace
-  const SHARE_MAP = { s: 'style', n: 'count', w: 'ballWeight', pl: 'panL', pw: 'panW', h: 'hydration', o: 'oven', k: 'kneading', y: 'yeastType', c: 'cheese', st: 'strategy' };
+  const SHARE_MAP = {
+    s: 'style', n: 'count', w: 'ballWeight', pl: 'panL', pw: 'panW', h: 'hydration', o: 'oven', k: 'kneading',
+    y: 'yeastType', c: 'cheese', st: 'strategy', pf: 'preferment', pp: 'prefPct',
+  };
   function applyHash() {
     if (!location.hash || location.hash.length < 3) return false;
     const p = new URLSearchParams(location.hash.slice(1));
@@ -83,13 +91,16 @@
       any = true;
     }
     if (!PM.STYLES[state.style]) state.style = DEFAULTS.style;
+    if (state.preferment !== 'none' && !PM.PREFERMENTS[state.preferment]) state.preferment = 'none';
     return any;
   }
   function shareUrl() {
     const p = new URLSearchParams();
+    const pan = PM.STYLES[state.style].shape === 'pan';
     for (const [k, field] of Object.entries(SHARE_MAP)) {
-      if (field === 'ballWeight' && PM.STYLES[state.style].shape === 'pan') continue;
-      if ((field === 'panL' || field === 'panW') && PM.STYLES[state.style].shape !== 'pan') continue;
+      if (field === 'ballWeight' && pan) continue;
+      if ((field === 'panL' || field === 'panW') && !pan) continue;
+      if (field === 'prefPct' && state.preferment === 'none') continue;
       p.set(k, state[field]);
     }
     return `${location.origin}${location.pathname}#${p.toString()}`;
@@ -105,6 +116,8 @@
     const st = PM.STYLES[styleId];
     return st.shape === 'pan' ? null : st.ball[oven === 'high' ? 'high' : 'home'];
   }
+
+  const prefOf = () => PM.PREFERMENTS[state.preferment] || null;
 
   // ---------------------------------------------------------------------------
   // Formulario
@@ -137,17 +150,28 @@
   function eatChips() {
     const now = new Date();
     const at = (addDays, h) => { const d = new Date(now); d.setDate(d.getDate() + addDays); d.setHours(h, 0, 0, 0); return d.getTime(); };
+    const minEat = state.planMode === 'eat' ? Date.now() + H : state.start + 2.5 * H;
     const opts = [
       [at(0, 14), 'Hoy 14:00'], [at(0, 21), 'Hoy 21:00'], [at(1, 14), 'Mañana 14:00'], [at(1, 21), 'Mañana 21:00'],
       [at(2, 21), 'Pasado mañana 21:00'], [at(3, 21), 'En 3 días, 21:00'],
-    ].filter(([t]) => t > state.start + 2.5 * H);
+    ].filter(([t]) => t > minEat);
     $('#eatChips').innerHTML = opts.slice(0, 5).map(([t, l]) =>
       `<button type="button" class="chip" data-eat="${t}" aria-pressed="${state.eat === t}">${l}</button>`).join('');
+  }
+
+  function durChips() {
+    const rec = PM.recommendedHours(state.style, state.preferment);
+    const pf = prefOf();
+    let opts = pf ? [14, 18, 24, 36, 48] : [6, 8, 12, 24, 48, 72];
+    if (!opts.includes(rec)) opts = opts.concat(rec).sort((a, b) => a - b);
+    $('#durChips').innerHTML = opts.map(h =>
+      `<button type="button" class="chip" data-dur="${h}" aria-pressed="${state.durationH === h}">${h} h${h === rec ? ' (recomendado)' : ''}</button>`).join('');
   }
 
   function syncForm() {
     const st = PM.STYLES[state.style];
     const f = $('#form');
+    const pf = prefOf();
     $(`#style-${state.style}`).checked = true;
     $('#countOut').textContent = state.count;
     $('#roundBox').hidden = st.shape === 'pan';
@@ -155,13 +179,12 @@
     $('#ballWeight').value = state.ballWeight;
     $('#panL').value = state.panL; $('#panW').value = state.panW;
     $('#hydration').value = state.hydration; $('#hydOut').textContent = state.hydration;
-    // Banda de hidratación recomendada
     const pos = v => (v - 55) / 25 * 100;
     const band = $('#hydBand');
     band.style.left = `calc(${pos(st.hyd[0])}% + ${(0.5 - pos(st.hyd[0]) / 100) * 16}px)`;
     band.style.width = `calc(${pos(st.hyd[1]) - pos(st.hyd[0])}%)`;
     $('#hydRec').textContent = `Recomendado ${st.hyd[0]}–${st.hyd[1]} %`;
-    ['oven', 'kneading', 'yeastType', 'cheese', 'strategy'].forEach(n => {
+    ['oven', 'kneading', 'yeastType', 'cheese', 'strategy', 'preferment', 'planMode'].forEach(n => {
       const el = f.querySelector(`input[name="${n}"][value="${state[n]}"]`);
       if (el) el.checked = true;
     });
@@ -173,9 +196,33 @@
       : 'Horno pizzero: Ooni, Ariete, Gozney, Effeuno y similares.';
     $('#semolina').checked = !!state.semolina;
     $('#ovenLight').checked = !!state.ovenLight;
-    $('#temp').value = state.temp; $('#tempOut').textContent = nf(state.temp, state.temp % 1 ? 1 : 0);
+    $('#temp').value = state.temp; $('#tempOut').textContent = nfT(state.temp);
+
+    // Planificación
+    const fromEat = state.planMode === 'eat';
+    $('#startBox').hidden = fromEat;
+    $('#durBox').hidden = !fromEat;
+    $('#startLbl').textContent = pf ? `Preparo ${pf.the}` : 'Empiezo a amasar';
     $('#start').value = toLocalInput(state.start);
     $('#eat').value = toLocalInput(state.eat);
+    if (fromEat) durChips();
+
+    // Prefermento
+    $('#prefBox').hidden = !pf;
+    $('#stratBox').hidden = !!pf;
+    if (pf) {
+      const r = $('#prefPct');
+      r.min = pf.pct[0]; r.max = pf.pct[1];
+      state.prefPct = Math.min(pf.pct[1], Math.max(pf.pct[0], state.prefPct));
+      r.value = state.prefPct; $('#prefPctOut').textContent = state.prefPct;
+      $('#prefMin').textContent = `${pf.pct[0]} %`; $('#prefMax').textContent = `${pf.pct[1]} %`;
+      $('#prefHint').textContent = pf.id === 'poolish'
+        ? 'Poolish: harina y la misma cantidad de agua con un poco de levadura, de 8 a 24 h antes. Da una miga más abierta y aromática.'
+        : 'Biga: harina con un 45 % de agua, apenas mezclada, de 12 a 48 h antes. Da más fuerza y un sabor más profundo. Típica de la napolitana contemporánea.';
+    } else {
+      $('#prefHint').textContent = '';
+    }
+
     if (isPan) {
       $('#panHint').textContent = `${nf(Math.round(state.panL * state.panW * st.density))} g de masa por ${st.id === 'detroit' ? 'molde' : 'bandeja'} (${nf(st.density, 2)} g por cm²).`;
       panChips();
@@ -198,6 +245,14 @@
         state.hydration = st.hydDefault;
         if (st.shape === 'pan') { state.panL = st.pan.l; state.panW = st.pan.w; }
         else state.ballWeight = suggestedBall(t.value, state.oven);
+        state.durationH = PM.recommendedHours(state.style, state.preferment);
+        break;
+      }
+      case 'preferment': {
+        state.preferment = t.value;
+        const pf = prefOf();
+        if (pf) state.prefPct = pf.def;
+        state.durationH = PM.recommendedHours(state.style, state.preferment);
         break;
       }
       case 'oven':
@@ -206,15 +261,13 @@
         break;
       case 'ballWeight': { const v = Number(t.value); if (v >= 100 && v <= 900) state.ballWeight = v; else return; break; }
       case 'panL': case 'panW': { const v = Number(t.value); if (v >= 10 && v <= 80) state[t.name] = v; else return; break; }
-      case 'hydration': state.hydration = Number(t.value); break;
-      case 'temp': state.temp = Number(t.value); break;
+      case 'hydration': case 'temp': case 'prefPct': state[t.name] = Number(t.value); break;
       case 'semolina': case 'ovenLight': state[t.name] = t.checked; break;
       case 'start': { const v = fromLocalInput(t.value); if (v) state.start = v; else return; break; }
       case 'eat': { const v = fromLocalInput(t.value); if (v) state.eat = v; else return; break; }
       default: state[t.name] = t.value;
     }
     persist();
-    // No reescribimos el campo que el usuario está tecleando
     update(t.type === 'number' || t.type === 'datetime-local' ? t : null);
   }
 
@@ -229,6 +282,8 @@
       const [l, w] = b.dataset.pan.split('x').map(Number); state.panL = l; state.panW = w;
     } else if (b.dataset.eat) {
       state.eat = Number(b.dataset.eat);
+    } else if (b.dataset.dur) {
+      state.durationH = Number(b.dataset.dur);
     } else if (b.id === 'nowBtn') {
       const dur = state.eat - state.start;
       state.start = ceil5(Date.now());
@@ -239,95 +294,148 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Render
+  // Cálculo y render del plan
   // ---------------------------------------------------------------------------
-  let R = null; // último resultado
-
-  function calcInput() {
-    return Object.assign({}, state, { count: state.count });
-  }
+  let R = null; // último resultado del plan
 
   function update(skipEl) {
-    const active = skipEl;
-    const keep = active ? active.value : null;
+    const keep = skipEl ? skipEl.value : null;
+    if (state.planMode === 'eat') state.start = floor5(state.eat - state.durationH * H);
     syncForm();
-    if (active) active.value = keep;
-    R = PM.calculate(calcInput());
-    renderAlerts();
-    renderIngredients();
+    if (skipEl) skipEl.value = keep;
+    R = PM.calculate(Object.assign({}, state));
+    planNotes();
+    renderAlerts(R, $('#alerts'));
+    renderIngredients(R, $('#ing'), $('#totalLine'), false);
     renderFacts();
-    renderTimeline();
+    renderTimeline(R, $('#timeline'), 'plan');
+    $('#alarmNote').textContent = R.ok ? 'Los avisos solo suenan con esta página abierta. Para no fallar, añádelos al calendario.' : '';
     renderGuide();
     renderTable();
     renderMobile();
+    renderActive();
     syncAlarms();
-    $('#waBtn').href = 'https://wa.me/?text=' + encodeURIComponent(summaryText());
+    $('#waBtn').href = 'https://wa.me/?text=' + encodeURIComponent(summaryText(R));
     icons();
   }
 
+  function planNotes() {
+    const pf = prefOf();
+    const verb = pf ? `preparar ${pf.the}` : 'empezar a amasar';
+    const now = Date.now();
+    if (state.planMode === 'eat') {
+      const past = state.start < now - 5 * MIN;
+      $('#startOut').innerHTML = `${pf ? `Prepara ${esc(pf.the)}` : 'Empieza a amasar'}<b>${esc(dayLabel(state.start))}, ${PM.fmtClock(state.start)}</b>${past ? '<span>Esa hora ya ha pasado: elige menos horas de fermentación o una cena más tarde.</span>' : ''}`;
+      if (past) R.warnings.unshift({ level: 'warn', text: `Para fermentar ${state.durationH} h tendrías que haber empezado ${when(state.start)}. Elige menos horas o retrasa la cena.` });
+    }
+    const L = R.latestStart;
+    if (L) {
+      const late = L < now;
+      $('#latestHint').textContent = late
+        ? `Para comer a esa hora ya no da tiempo a ${verb}: la última opción era ${when(L)}.`
+        : `Lo más tarde que puedes ${verb} es ${when(L)}${pf ? '' : ', con una fermentación exprés'}.`;
+    } else $('#latestHint').textContent = '';
+  }
+
   const ALERT_ICON = { error: 'octagon-alert', warn: 'triangle-alert', info: 'info', tip: 'lightbulb' };
-  function renderAlerts() {
+  function renderAlerts(res, el, extra) {
     const order = { error: 0, warn: 1, tip: 2, info: 3 };
-    const list = R.warnings.slice().sort((a, b) => order[a.level] - order[b.level]);
-    $('#alerts').innerHTML = list.map(w =>
+    const list = (extra || []).concat(res.warnings).slice().sort((a, b) => order[a.level] - order[b.level]);
+    el.innerHTML = list.map(w =>
       `<div class="alert ${w.level}" role="${w.level === 'error' ? 'alert' : 'note'}"><i data-lucide="${ALERT_ICON[w.level]}"></i><div>${esc(w.text)}</div></div>`).join('');
   }
 
-  function yeastName() {
-    return { instant: 'Levadura seca de panadería', active: 'Levadura seca activa', fresh: 'Levadura fresca' }[R.yeastTypeId];
+  function yeastName(res) {
+    return { instant: 'Levadura seca de panadería', active: 'Levadura seca activa', fresh: 'Levadura fresca' }[res.yeastTypeId];
   }
 
-  function renderIngredients() {
-    const w = R.weights, p = R.pct;
-    const st = R.style;
+  function totalText(res) {
+    const st = res.style;
     const unitTxt = st.shape === 'pan'
-      ? `${R.n} ${R.unitLabel} de ${R.pan.l}×${R.pan.w} cm, ${nf(R.unitWeight)} g de masa cada una`
-      : `${R.n} ${R.unitLabel} de ${nf(R.unitWeight)} g, ≈ ${nf(R.diameter)} cm`;
-    $('#totalLine').textContent = `${nf(R.total)} g de masa. ${unitTxt}.`;
+      ? `${res.n} ${res.unitLabel} de ${res.pan.l}×${res.pan.w} cm, ${nf(res.unitWeight)} g de masa cada una`
+      : `${res.n} ${res.unitLabel} de ${nf(res.unitWeight)} g, ≈ ${nf(res.diameter)} cm`;
+    return `${nf(res.total)} g de masa. ${unitTxt}.`;
+  }
+
+  function dilutionHtml(d) {
+    return `<div class="dilution"><b>Método de dilución:</b> disuelve 1 g de levadura en 100 g de agua, remueve bien y añade <b>${nf(d.mix)} g</b> de esa mezcla. Resta esos ${nf(d.mix)} g del agua y tira el resto.</div>`;
+  }
+
+  function renderIngredients(res, ul, totalEl, compact) {
+    const w = res.weights, p = res.pct, st = res.style;
+    if (totalEl) totalEl.textContent = totalText(res);
     const rows = [];
     const row = (cls, name, pct, grams, dec, note) => rows.push(`
       <li class="${cls}">
-        <span class="name">${name}<span class="pct">${nf(pct, pct < 1 ? 2 : pct % 1 ? 1 : 0)} %</span></span>
+        <span class="name">${name}${pct != null ? `<span class="pct">${nf(pct, pct < 1 ? 2 : pct % 1 ? 1 : 0)} %</span>` : ''}</span>
         <span class="w">${nf(grams, dec)}<small>g</small></span>
         ${note ? `<span class="note">${note}</span>` : ''}
       </li>`);
-    row('flour', 'Harina', 100, w.flour, 0, esc(st.flour));
-    row('water', 'Agua', p.water, w.water, 0, R.waterReserve
-      ? `Reserva <b>${nf(R.waterReserve)} g</b> para añadir con la sal.`
-      : R.water ? esc(R.water.text) : '');
-    row('salt', 'Sal', p.salt, w.salt, 1, '');
-    if (p.oil > 0) row('oil', 'Aceite de oliva virgen extra', p.oil, w.oil, 1, R.panOil ? `Más ${R.panOil} ml por ${st.id === 'detroit' ? 'molde' : 'bandeja'} para untarlo.` : '');
-    if (p.sugar > 0) row('sugar', 'Azúcar o miel', p.sugar, w.sugar, 1, '');
-    let yNote = esc(R.yeastMeasure);
-    rows.push(`
+    const yeastRow = (grams, pct, measure, dil) => rows.push(`
       <li class="yeast">
-        <span class="name">${yeastName()}<span class="pct">${nf(p.yeast, p.yeast < 0.1 ? 3 : 2)} %</span></span>
-        <span class="w">${nf(w.yeast, 2)}<small>g</small></span>
-        <span class="note">${yNote}</span>
-        ${R.dilution ? `<div class="dilution"><b>Método de dilución:</b> disuelve 1 g de levadura en 100 g de agua, remueve bien y añade <b>${nf(R.dilution.mix)} g</b> de esa mezcla a la masa. Resta esos ${nf(R.dilution.mix)} g del agua de la receta y tira el resto.</div>` : ''}
+        <span class="name">${yeastName(res)}${pct != null ? `<span class="pct">${nf(pct, pct < 0.1 ? 3 : 2)} %</span>` : ''}</span>
+        <span class="w">${nf(grams, 2)}<small>g</small></span>
+        <span class="note">${esc(measure)}</span>
+        ${dil ? dilutionHtml(dil) : ''}
       </li>`);
-    $('#ing').innerHTML = rows.join('');
+    const oilNote = res.panOil ? `Más ${res.panOil} ml por ${st.id === 'detroit' ? 'molde' : 'bandeja'} para untarlo.` : '';
+
+    if (res.pref) {
+      const pr = res.pref, fi = res.final;
+      rows.push(`<li class="group"><b>${esc(pr.name)}</b><span>${nf(pr.pct)} % de la harina, ${nf(pr.hyd)} % de agua. Se prepara ${esc(when(pr.start))}.</span></li>`);
+      row('', 'Harina', null, pr.flour, 0, esc(st.flour));
+      row('', 'Agua', null, pr.water, 0, res.water && res.water.prefNote ? esc(res.water.prefNote) : '');
+      yeastRow(pr.yeast, null, pr.yeastMeasure, pr.dilution);
+      rows.push(`<li class="group"><b>Masa final</b><span>Se amasa ${esc(when(pr.finalMix))}.</span></li>`);
+      row('', 'Harina', null, fi.flour, 0, '');
+      row('', 'Agua', null, fi.water, 0, res.waterReserve ? `Reserva <b>${nf(res.waterReserve)} g</b> para añadir con la sal.` : res.water ? esc(res.water.text) : '');
+      row('', 'Sal', null, fi.salt, 1, '');
+      if (p.oil > 0) row('', 'Aceite de oliva virgen extra', null, fi.oil, 1, oilNote);
+      if (p.sugar > 0) row('', 'Azúcar o miel', null, fi.sugar, 1, '');
+      if (fi.yeast >= 0.01) yeastRow(fi.yeast, null, fi.yeastMeasure, fi.dilution);
+      else rows.push(`<li><span class="note">Sin levadura extra: ${esc(pr.the)} ya lleva la suficiente.</span></li>`);
+      rows.push(`<li><span class="note">En total: ${nf(w.flour)} g de harina y ${nf(w.water)} g de agua (${nf(p.water)} %).</span></li>`);
+    } else {
+      row(compact ? '' : 'flour', 'Harina', 100, w.flour, 0, esc(st.flour));
+      row('water', 'Agua', p.water, w.water, 0, res.waterReserve
+        ? `Reserva <b>${nf(res.waterReserve)} g</b> para añadir con la sal.`
+        : res.water ? esc(res.water.text) : '');
+      row('salt', 'Sal', p.salt, w.salt, 1, '');
+      if (p.oil > 0) row('oil', 'Aceite de oliva virgen extra', p.oil, w.oil, 1, oilNote);
+      if (p.sugar > 0) row('sugar', 'Azúcar o miel', p.sugar, w.sugar, 1, '');
+      yeastRow(w.yeast, p.yeast, res.yeastMeasure, res.dilution);
+    }
+    ul.innerHTML = rows.join('');
   }
 
-  function stratText() {
-    if (!R.strategy) return '';
-    if (R.strategy === 'mixed') {
-      return `${PM.fmtHours(R.bulkFirstH)} a ${nf(R.fermT)} °C, ${PM.fmtHours(R.fridgeH)} en nevera y ${PM.fmtHours(R.ambientH - R.bulkFirstH)} a ${nf(R.fermT)} °C`;
+  function stratText(res) {
+    if (!res.strategy) return '';
+    const T = nfT(res.fermT);
+    if (res.strategy === 'pref') {
+      const pr = res.pref;
+      const cold = pr.fridgeH > 0 ? ` (${PM.fmtHours(pr.fridgeH)} en nevera)` : '';
+      return `${pr.name}: ${PM.fmtHours(pr.hours)}${cold}. Masa final: ${PM.fmtHours(res.ambientH)} a ${T} °C${res.useLight ? ' con la luz del horno' : ''}.`;
     }
-    return `${PM.fmtHours(R.totalH)} a ${nf(R.fermT, R.fermT % 1 ? 1 : 0)} °C${R.useLight ? ' (con la luz del horno)' : ''}`;
+    if (res.strategy === 'mixed') {
+      return `${PM.fmtHours(res.bulkFirstH)} a ${T} °C, ${PM.fmtHours(res.fridgeH)} en nevera y ${PM.fmtHours(res.ambientH - res.bulkFirstH)} a ${T} °C`;
+    }
+    return `${PM.fmtHours(res.totalH)} a ${T} °C${res.useLight ? ' (con la luz del horno)' : ''}`;
+  }
+
+  function stratName(res) {
+    return res.strategy === 'pref' ? `Con ${res.pref.name.toLowerCase()}` : res.strategy === 'mixed' ? 'Ambiente + nevera' : 'Todo a ambiente';
   }
 
   function renderFacts() {
     const out = [];
     if (R.strategy) {
-      const name = R.strategy === 'mixed' ? 'Ambiente + nevera' : 'Todo a ambiente';
-      out.push(`<div class="fact"><h3><i data-lucide="${R.strategy === 'mixed' ? 'refrigerator' : 'thermometer'}"></i>Fermentación</h3>
-        <p class="big">${name}</p><p>${esc(stratText())}</p>
-        <p style="margin-top:6px"><span class="src ${R.yeastSource === 'tabla' ? '' : 'est'}">${R.yeastSource === 'tabla' ? 'Según mediciones reales' : 'Estimación'}</span>
+      const src = R.yeastSource === 'tabla' ? ['', 'Según mediciones reales'] : R.yeastSource === 'prefermento' ? ['est', 'Prefermento: estimación'] : ['est', 'Estimación'];
+      out.push(`<div class="fact"><h3><i data-lucide="${R.strategy === 'mixed' ? 'refrigerator' : R.strategy === 'pref' ? 'wheat' : 'thermometer'}"></i>Fermentación</h3>
+        <p class="big">${esc(stratName(R))}</p><p>${esc(stratText(R))}</p>
+        <p style="margin-top:6px"><span class="src ${src[0]}">${src[1]}</span>
         <button class="linkish" type="button" data-goto="tab-tab">Ver tabla</button></p></div>`);
-      $('#stratHint').textContent = state.strategy === 'auto'
-        ? `Con estas horas y esta temperatura toca: ${name.toLowerCase()}.`
-        : '';
+      $('#stratHint').textContent = state.strategy === 'auto' && R.strategy !== 'pref'
+        ? `Con estas horas y esta temperatura toca: ${stratName(R).toLowerCase()}.` : '';
     } else {
       $('#stratHint').textContent = '';
     }
@@ -341,25 +449,25 @@
     $('#facts').innerHTML = out.join('');
   }
 
-  function renderTimeline() {
-    const el = $('#timeline');
-    if (!R.ok || !R.steps.length) {
-      el.innerHTML = `<li class="hint">Ajusta las horas para ver el horario.</li>`;
-      $('#alarmNote').textContent = '';
+  function renderTimeline(res, el, scope) {
+    if (!res.ok || !res.steps.length) {
+      el.innerHTML = '<li class="hint">Ajusta las horas para ver el horario.</li>';
       return;
     }
     const now = Date.now();
-    const next = R.steps.find(s => s.time > now);
+    const next = res.steps.find(s => s.time > now);
     let lastDay = '';
     const alarms = load(KEY_ALARMS, {});
-    el.innerHTML = R.steps.map(s => {
+    el.innerHTML = res.steps.map(s => {
       const day = dayLabel(s.time);
       const head = day !== lastDay ? `<li class="tl-day">${esc(day)}</li>` : '';
       lastDay = day;
-      const cls = ['tl', s.minor ? 'minor' : '', s.time < now ? 'past' : '', s === next ? 'next' : ''].join(' ');
-      const on = alarms[s.key] && alarms[s.key].time === s.time;
+      const changed = scope === 'active' && s.key.startsWith('r-');
+      const cls = ['tl', s.minor ? 'minor' : '', s.time < now ? 'past' : '', s === next ? 'next' : '', changed ? 'changed' : ''].join(' ');
+      const id = `${scope}:${s.key}`;
+      const on = alarms[id] && alarms[id].time === s.time;
       const bell = s.alarm && s.time > now
-        ? `<button type="button" class="icon-btn bell" data-alarm="${s.key}" aria-pressed="${!!on}" aria-label="${on ? 'Quitar aviso' : 'Avisarme'}: ${esc(s.title)} a las ${PM.fmtClock(s.time)}"><i data-lucide="${on ? 'bell-ring' : 'bell'}"></i>${on ? 'Aviso puesto' : 'Avisarme'}</button>`
+        ? `<button type="button" class="icon-btn bell" data-alarm="${id}" aria-pressed="${!!on}" aria-label="${on ? 'Quitar aviso' : 'Avisarme'}: ${esc(s.title)} a las ${PM.fmtClock(s.time)}"><i data-lucide="${on ? 'bell-ring' : 'bell'}"></i>${on ? 'Aviso puesto' : 'Avisarme'}</button>`
         : '';
       return `${head}<li class="${cls}">
         <span class="time">${PM.fmtClock(s.time)}</span>
@@ -367,15 +475,150 @@
         <div class="body">
           <div class="title"><b>${esc(s.title)}</b>${bell}</div>
           ${s.detail ? `<p class="detail">${esc(s.detail)}</p>` : ''}
-          ${s.alert ? `<div class="crit" role="alert"><i data-lucide="triangle-alert"></i>${esc(s.alert)}</div>` : ''}
+          ${s.alert && s.time > now ? `<div class="crit" role="alert"><i data-lucide="triangle-alert"></i>${esc(s.alert)}</div>` : ''}
         </div></li>`;
     }).join('');
-    $('#alarmNote').textContent = 'Los avisos solo suenan con esta página abierta. Para no fallar, añádelos al calendario.';
   }
 
   function renderMobile() {
     const w = R.weights;
     $('#mobileSum').innerHTML = `<b>Harina ${nf(w.flour)} g</b><b>Agua ${nf(w.water)} g</b><b>Levadura ${nf(w.yeast, 2)} g</b>`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Masa en marcha
+  // ---------------------------------------------------------------------------
+  const getActive = () => load(KEY_ACTIVE, null);
+  const setActive = (a) => { if (a) save(KEY_ACTIVE, a); else localStorage.removeItem(KEY_ACTIVE); };
+
+  function renderActive() {
+    const a = getActive();
+    $('#active').hidden = !a;
+    $('#startDoughBtn').innerHTML = a ? '<i data-lucide="play"></i>Empezar otra masa' : '<i data-lucide="play"></i>Empiezo esta masa';
+    if (!a) return;
+    const res = a.res;
+    const first = res.steps[0];
+    $('#activeMeta').textContent = `${res.style.name}${res.pref ? ` con ${res.pref.name.toLowerCase()}` : ''}. Empezada ${when(first.time)}. Para comer ${when(res.eat)}.`;
+    const extra = [];
+    if (a.log && a.log.length) {
+      const l = a.log[a.log.length - 1];
+      extra.push({ level: 'info', text: `Ajustada ${when(l.at)}: ${l.note}` });
+    }
+    renderAlerts({ warnings: a.warnings || [] }, $('#aAlerts'), extra);
+    renderIngredients(res, $('#aIng'), $('#aTotal'), true);
+    renderTimeline(res, $('#aTimeline'), 'active');
+  }
+
+  function startDough() {
+    if (!R.ok) { toast('Primero ajusta las horas: ahora mismo el horario no es válido.'); return; }
+    if (getActive() && !confirm('Ya tienes una masa en marcha. ¿La sustituyo por esta?')) return;
+    const first = R.steps[0].time, now = Date.now();
+    if (Math.abs(first - now) > 20 * MIN) {
+      const pf = prefOf();
+      const ask = `Tu horario empieza ${when(first)}. ¿Empiezas ahora? Si aceptas, lo recalculo para empezar ahora mismo (cambia un poco la levadura: pésala después). Si cancelas, guardo el horario tal cual.`;
+      if (confirm(ask)) {
+        state.planMode = 'start';
+        state.start = floor5(now);
+        persist();
+        update();
+        if (!R.ok) { toast(`Empezando ahora no da tiempo a ${pf ? 'preparar ' + pf.the : 'hacer la masa'} para esa hora. Cambia la hora de comer.`); return; }
+      }
+    }
+    clearAlarms('active:');
+    setActive({ startedAt: Date.now(), input: clone(state), res: clone(R), log: [], warnings: [] });
+    update();
+    $('#active').scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' });
+    toast('Masa en marcha guardada. Si algo cambia, pulsa «Algo ha cambiado».');
+  }
+
+  function endDough() {
+    if (!confirm('¿Terminar esta masa? Se borra su horario y sus avisos.')) return;
+    clearAlarms('active:');
+    setActive(null);
+    update();
+    toast('Masa terminada. ¡Que aproveche!');
+  }
+
+  // Diálogo "Algo ha cambiado"
+  let chState = null;
+  function openChange() {
+    const a = getActive();
+    if (!a) return;
+    const now = Date.now();
+    if (now < a.res.steps[0].time - 15 * MIN) {
+      toast('Esta masa aún no ha empezado: cambia los datos del plan y vuelve a pulsar «Empiezo esta masa».');
+      return;
+    }
+    const st = PM.stageAt(a.res, now);
+    chState = { stage: st.stage, since: st.since, temp: a.input.temp, ovenLight: !!a.input.ovenLight, eat: a.res.eat };
+    const isPan = a.res.style.shape === 'pan';
+    const opts = [];
+    if (a.res.pref && now < a.res.pref.finalMix) opts.push(['pref', `${a.res.pref.name}, aún sin amasar`]);
+    opts.push(['bulk', 'En bloque, fuera de la nevera'], ['fridge', 'En la nevera'], ['balls', isPan ? 'Ya en el molde' : 'Ya boleada']);
+    $('#stageSeg').innerHTML = opts.map(([v, l]) =>
+      `<input type="radio" name="chStage" id="chs-${v}" value="${v}"${v === chState.stage ? ' checked' : ''}><label for="chs-${v}">${esc(l)}</label>`).join('');
+    $('#chSince').value = toLocalInput(chState.since);
+    $('#chTemp').value = chState.temp; $('#chTempOut').textContent = nfT(chState.temp);
+    $('#chLight').checked = chState.ovenLight;
+    $('#chEat').value = toLocalInput(chState.eat);
+    const base = a.res.eat;
+    const chips = [[-2, 'Adelantar 2 h'], [-1, 'Adelantar 1 h'], [1, 'Retrasar 1 h'], [2, 'Retrasar 2 h'], [24, 'Mañana a la misma hora']];
+    $('#chEatChips').innerHTML = chips.map(([h, l]) => `<button type="button" class="chip" data-cheat="${base + h * H}">${l}</button>`).join('');
+    previewChange();
+    $('#changeDlg').showModal();
+    icons();
+  }
+
+  function readChange() {
+    const s = $('input[name="chStage"]:checked');
+    return {
+      now: Date.now(),
+      stage: s ? s.value : chState.stage,
+      since: fromLocalInput($('#chSince').value) || chState.since,
+      temp: Number($('#chTemp').value),
+      ovenLight: $('#chLight').checked,
+      eat: fromLocalInput($('#chEat').value) || chState.eat,
+    };
+  }
+
+  function previewChange() {
+    const a = getActive();
+    const ch = readChange();
+    $('#chTempOut').textContent = nfT(ch.temp);
+    $('#chSince').disabled = ch.stage === 'pref';
+    const p = PM.replan(a.res, a.input, ch);
+    const box = $('#chPreview');
+    if (!p.ok) { box.innerHTML = p.warnings.map(w => `<p class="warn">${esc(w.text)}</p>`).join(''); $('#chApply').disabled = true; return; }
+    $('#chApply').disabled = false;
+    const upcoming = p.steps.filter(s => s.time > ch.now - 5 * MIN && s.key !== 'eat').slice(0, 4);
+    box.innerHTML = `<b>${esc(p.note)}</b>
+      ${p.warnings.map(w => `<p class="${w.level === 'warn' ? 'warn' : ''}">${esc(w.text)}</p>`).join('')}
+      <ul>${upcoming.map(s => `<li>${esc(shortDay(s.time))} ${PM.fmtClock(s.time)}: ${esc(s.title)}</li>`).join('')}</ul>`;
+  }
+
+  function applyChange() {
+    const a = getActive();
+    const ch = readChange();
+    const p = PM.replan(a.res, a.input, ch);
+    if (!p.ok) return;
+    const res = a.res;
+    res.steps = p.steps;
+    res.segments = p.segments;
+    res.targetWork = res.targetWork != null ? res.targetWork : PM.work(res.segments, Infinity);
+    res.eat = p.eat;
+    res.bakeStart = p.bakeStart;
+    if (p.mode === 'shift' && res.pref) {
+      const k = p.steps.find(s => s.key === 'knead' && s.time > ch.now - MIN);
+      if (k) { res.fermStart += k.time - res.pref.finalMix; res.pref.finalMix = k.time; }
+    }
+    a.input.temp = ch.temp;
+    a.input.ovenLight = ch.ovenLight;
+    a.warnings = p.warnings;
+    a.log = (a.log || []).concat({ at: ch.now, note: p.note });
+    setActive(a);
+    $('#changeDlg').close();
+    update();
+    toast('Horario ajustado.');
   }
 
   // ---------------------------------------------------------------------------
@@ -449,6 +692,8 @@
         </div>
       </div>
       <div class="cards">
+        <div class="card"><h3><i data-lucide="refresh-cw"></i>Se ha movido la cena o hace más calor</h3>
+          <p>Pulsa «Empiezo esta masa» al amasar. Si luego algo cambia, «Algo ha cambiado» recalcula el resto del horario: nevera si va adelantada, luz del horno si va retrasada.</p></div>
         <div class="card"><h3><i data-lucide="alarm-clock-off"></i>Se me pasó la hora de bolear</h3>
           <p>Bolea igualmente, pero muy suave: forma la bola sin darle mucha tensión para no romper la estructura. Después déjalas en el horno apagado con la luz encendida (~24 °C) para que el gluten se relaje antes de estirar.</p></div>
         <div class="card"><h3><i data-lucide="shrink"></i>La masa se encoge al estirar</h3>
@@ -472,12 +717,15 @@
     const fmtP = v => nf(v, v < 0.1 ? 3 : 2);
     const rows = T.map((t, i) => `<tr><th scope="row">${t} °C</th>${PM.TABLE[i].map((v, j) =>
       `<td class="${t === nearT && Hs[j] === nearH ? 'near' : ''}">${fmtP(v)}</td>`).join('')}</tr>`).join('');
-    const meas = PM.MEASURED.map(m => `${nf(m.T, m.T % 1 ? 1 : 0)} °C y ${nf(m.h, m.h % 1 ? 1 : 0)} h: ${fmtP(m.pct)} %`).join('; ');
+    const meas = PM.MEASURED.map(m => `${nfT(m.T)} °C y ${nfT(m.h)} h: ${fmtP(m.pct)} %`).join('; ');
     const F = PM.FIT;
+    const mine = !hasR ? '' : R.pref
+      ? `Tu masa final: ${PM.fmtHours(R.hEff)} a ${nfT(R.fermT)} °C (casilla más cercana resaltada).`
+      : `Tu masa: <b>${fmtP(R.yeastPctInstant)} %</b> para ${PM.fmtHours(R.hEff)} equivalentes a ${nfT(R.fermT)} °C (casilla más cercana resaltada).`;
     $('#p-tab').innerHTML = `
       <div class="card">
         <h3><i data-lucide="table"></i>Levadura seca de panadería, en % sobre la harina</h3>
-        <p>Filas: temperatura de fermentación. Columnas: horas a esa temperatura. Entre casillas se interpola. ${hasR ? `Tu masa: <b>${fmtP(R.yeastPctInstant)} %</b> para ${PM.fmtHours(R.hEff)} equivalentes a ${nf(R.fermT, R.fermT % 1 ? 1 : 0)} °C (casilla más cercana resaltada).` : ''}</p>
+        <p>Filas: temperatura de fermentación. Columnas: horas a esa temperatura. Entre casillas se interpola. ${mine}</p>
         <div class="ytable-wrap"><table class="ytable">
           <thead><tr><th scope="col">Temp.</th>${Hs.map(h => `<th scope="col">${h} h</th>`).join('')}</tr></thead>
           <tbody>${rows}</tbody>
@@ -492,35 +740,54 @@
           <p>Por debajo de 17 °C, por encima de 26 °C, con menos de 4 h o más de 24 h se usa la fórmula, empalmada con el borde de la tabla para que no haya saltos:</p>
           <p style="font-family:var(--display);font-weight:600">ln % = ${nf(F.c, 3)} − ${nf(F.a, 3)}·ln h − ${nf(F.b, 3)}·(T − 20) − ${nf(F.d, 4)}·(T − 20)·ln h</p></div>
         <div class="card"><h3><i data-lucide="refrigerator"></i>Las horas de nevera</h3>
-          <p>A unos 4 °C la masa fermenta a un 15 % de la velocidad que a 20 °C. Cada hora de nevera cuenta como 0,15 h a 20 °C${hasR && R.fridgeH ? `; a tus ${nf(R.fermT)} °C, como ${nf(R.fridgeFactor, 2)} h` : ''}. Las horas a ambiente y las de nevera se suman como horas equivalentes.</p></div>
+          <p>A unos 4 °C la masa fermenta a un 15 % de la velocidad que a 20 °C. Cada hora de nevera cuenta como 0,15 h a 20 °C${hasR && R.fridgeH ? `; a tus ${nfT(R.fermT)} °C, como ${nf(R.fridgeFactor, 2)} h` : ''}. Las horas a ambiente y las de nevera se suman como horas equivalentes.</p></div>
+        <div class="card"><h3><i data-lucide="wheat"></i>Prefermentos</h3>
+          <p>El poolish lleva un 45 % de la levadura que llevaría una masa directa de las mismas horas (con tanta agua fermenta rápido); la biga, un 160 % (con un 45 % de agua va lenta). En la nevera un prefermento cuenta el doble que una masa, porque tarda en enfriarse.</p>
+          <p>La masa final lleva algo de levadura extra cuando el prefermento es menos del 50 % de la harina. Son estimaciones: fíate del aspecto del prefermento.</p></div>
       </div>`;
   }
 
   // ---------------------------------------------------------------------------
   // Exportar: resumen, calendario, enlace
   // ---------------------------------------------------------------------------
-  function summaryText() {
-    const w = R.weights, p = R.pct, st = R.style;
+  function summaryText(res) {
+    const w = res.weights, p = res.pct, st = res.style;
     const L = [];
-    const fmtSize = st.shape === 'pan' ? `${R.n} ${R.unitLabel} de ${R.pan.l}×${R.pan.w} cm` : `${R.n} ${R.unitLabel} de ${R.unitWeight} g`;
-    L.push(`🍕 Pizza ${st.name}: ${fmtSize} (${nf(R.total)} g de masa, ${nf(p.water)} % de hidratación)`);
+    const fmtSize = st.shape === 'pan' ? `${res.n} ${res.unitLabel} de ${res.pan.l}×${res.pan.w} cm` : `${res.n} ${res.unitLabel} de ${res.unitWeight} g`;
+    L.push(`🍕 Pizza ${st.name}: ${fmtSize} (${nf(res.total)} g de masa, ${nf(p.water)} % de hidratación)`);
     L.push('');
-    L.push('*Ingredientes*');
-    L.push(`Harina: ${nf(w.flour)} g`);
-    L.push(`Agua: ${nf(w.water)} g${R.water ? ` (a unos ${nf(R.water.ideal)} °C)` : ''}`);
-    L.push(`Sal: ${nf(w.salt, 1)} g`);
-    if (p.oil) L.push(`Aceite de oliva: ${nf(w.oil, 1)} g`);
-    if (p.sugar) L.push(`Azúcar: ${nf(w.sugar, 1)} g`);
-    L.push(`${yeastName()}: ${nf(w.yeast, 2)} g (${R.yeastMeasure})`);
-    if (R.strategy) {
+    if (res.pref) {
+      const pr = res.pref, fi = res.final;
+      L.push(`*${pr.name}* (${nf(pr.pct)} % de la harina)`);
+      L.push(`Harina: ${nf(pr.flour)} g`);
+      L.push(`Agua: ${nf(pr.water)} g`);
+      L.push(`${yeastName(res)}: ${nf(pr.yeast, 2)} g (${pr.yeastMeasure})`);
       L.push('');
-      L.push(`*Fermentación:* ${R.strategy === 'mixed' ? 'ambiente + nevera' : 'todo a ambiente'}, ${stratText()}`);
+      L.push('*Masa final*');
+      L.push(`Harina: ${nf(fi.flour)} g`);
+      L.push(`Agua: ${nf(fi.water)} g`);
+      L.push(`Sal: ${nf(fi.salt, 1)} g`);
+      if (p.oil) L.push(`Aceite de oliva: ${nf(fi.oil, 1)} g`);
+      if (p.sugar) L.push(`Azúcar: ${nf(fi.sugar, 1)} g`);
+      if (fi.yeast >= 0.01) L.push(`${yeastName(res)}: ${nf(fi.yeast, 2)} g (${fi.yeastMeasure})`);
+    } else {
+      L.push('*Ingredientes*');
+      L.push(`Harina: ${nf(w.flour)} g`);
+      L.push(`Agua: ${nf(w.water)} g${res.water ? ` (a unos ${nf(res.water.ideal)} °C)` : ''}`);
+      L.push(`Sal: ${nf(w.salt, 1)} g`);
+      if (p.oil) L.push(`Aceite de oliva: ${nf(w.oil, 1)} g`);
+      if (p.sugar) L.push(`Azúcar: ${nf(w.sugar, 1)} g`);
+      L.push(`${yeastName(res)}: ${nf(w.yeast, 2)} g (${res.yeastMeasure})`);
     }
-    if (R.ok && R.steps.length) {
+    if (res.strategy) {
+      L.push('');
+      L.push(`*Fermentación:* ${stratName(res).toLowerCase()}. ${stratText(res)}`);
+    }
+    if (res.ok && res.steps.length) {
       L.push('');
       L.push('*Horario*');
       let last = '';
-      R.steps.forEach(s => {
+      res.steps.forEach(s => {
         const d = shortDay(s.time);
         L.push(`${d !== last ? d + ' ' : ''}${PM.fmtClock(s.time)}  ${s.title}${s.alert ? ' (' + s.alert + ')' : ''}`);
         last = d;
@@ -555,13 +822,16 @@
     out.push(s);
     return out.join('\r\n');
   }
-  function downloadIcs() {
-    if (!R.ok) { toast('Primero ajusta las horas.'); return; }
-    const now = icsDate(Date.now());
-    const evs = R.steps.filter(s => s.alarm || s.key === 'eat').map((s, i) => [
+  function downloadIcs(res, onlyFuture) {
+    if (!res.ok) { toast('Primero ajusta las horas.'); return; }
+    const now = Date.now();
+    const stamp = icsDate(now);
+    const steps = res.steps.filter(s => (s.alarm || s.key === 'eat') && (!onlyFuture || s.time > now));
+    const uidBase = res.steps[0] ? res.steps[0].time : now;
+    const evs = steps.map(s => [
       'BEGIN:VEVENT',
-      `UID:pizzamaster-${state.start}-${s.key}-${i}@pizzamaster`,
-      `DTSTAMP:${now}`,
+      `UID:pizzamaster-${uidBase}-${s.key}@pizzamaster`,
+      `DTSTAMP:${stamp}`,
       `DTSTART:${icsDate(s.time)}`,
       `DTEND:${icsDate(s.time + (s.duration || 10) * MIN)}`,
       `SUMMARY:${icsEsc('Pizza: ' + s.title)}`,
@@ -580,9 +850,15 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Avisos en el navegador
+  // Avisos en el navegador (claves "plan:paso" y "active:paso")
   // ---------------------------------------------------------------------------
   const timers = {};
+  function stepsFor(id) {
+    const [scope, key] = id.split(':');
+    const res = scope === 'active' ? (getActive() || {}).res : R;
+    if (!res || !res.ok) return null;
+    return res.steps.find(s => s.key === key) || null;
+  }
   function beep() {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -608,43 +884,53 @@
       } catch (e) { /* ignorado */ }
     }
   }
-  function arm(key, a) {
-    clearTimeout(timers[key]);
+  function arm(id, a) {
+    clearTimeout(timers[id]);
     const delay = a.time - Date.now();
     if (delay <= 0 || delay > 2 ** 31 - 1) return;
-    timers[key] = setTimeout(() => {
+    timers[id] = setTimeout(() => {
       notify(`Pizza: ${a.title}`, a.alert || `Son las ${PM.fmtClock(a.time)}.`);
-      const al = load(KEY_ALARMS, {}); delete al[key]; save(KEY_ALARMS, al);
+      const al = load(KEY_ALARMS, {}); delete al[id]; save(KEY_ALARMS, al);
       update();
     }, delay);
   }
   function syncAlarms() {
     const al = load(KEY_ALARMS, {});
     let changed = false;
-    for (const key of Object.keys(al)) {
-      const step = R.ok && R.steps.find(s => s.key === key);
-      if (!step || step.time <= Date.now()) { clearTimeout(timers[key]); delete al[key]; changed = true; continue; }
-      if (al[key].time !== step.time) { al[key] = { time: step.time, title: step.title, alert: step.alert || null }; changed = true; }
-      arm(key, al[key]);
+    for (const id of Object.keys(al)) {
+      const step = stepsFor(id);
+      if (!step || step.time <= Date.now()) { clearTimeout(timers[id]); delete al[id]; changed = true; continue; }
+      if (al[id].time !== step.time) { al[id] = { time: step.time, title: step.title, alert: step.alert || null }; changed = true; }
+      arm(id, al[id]);
     }
-    if (changed) { save(KEY_ALARMS, al); renderTimeline(); icons(); }
+    if (changed) {
+      save(KEY_ALARMS, al);
+      renderTimeline(R, $('#timeline'), 'plan');
+      const a = getActive(); if (a) renderTimeline(a.res, $('#aTimeline'), 'active');
+      icons();
+    }
   }
-  async function toggleAlarm(key) {
+  function clearAlarms(prefix) {
     const al = load(KEY_ALARMS, {});
-    const step = R.steps.find(s => s.key === key);
+    Object.keys(al).filter(k => k.startsWith(prefix)).forEach(k => { clearTimeout(timers[k]); delete al[k]; });
+    save(KEY_ALARMS, al);
+  }
+  async function toggleAlarm(id) {
+    const al = load(KEY_ALARMS, {});
+    const step = stepsFor(id);
     if (!step) return;
-    if (al[key]) {
-      delete al[key]; clearTimeout(timers[key]);
+    if (al[id]) {
+      delete al[id]; clearTimeout(timers[id]);
       toast('Aviso quitado.');
     } else {
       if ('Notification' in window && Notification.permission === 'default') {
         try { await Notification.requestPermission(); } catch (e) { /* ignorado */ }
       }
-      al[key] = { time: step.time, title: step.title, alert: step.alert || null };
+      al[id] = { time: step.time, title: step.title, alert: step.alert || null };
       toast(`Te aviso a las ${PM.fmtClock(step.time)} si la página sigue abierta.`);
     }
     save(KEY_ALARMS, al);
-    renderTimeline(); syncAlarms(); icons();
+    update();
   }
 
   // ---------------------------------------------------------------------------
@@ -656,7 +942,8 @@
       ? list.map((r, i) => {
         const st = PM.STYLES[r.data.style];
         const fmt = st && st.shape === 'pan' ? `${r.data.count} × ${r.data.panL}×${r.data.panW} cm` : `${r.data.count} × ${r.data.ballWeight} g`;
-        return `<li><span><b>${esc(r.name)}</b><small>${esc(st ? st.name : '')}, ${esc(fmt)}, ${r.data.hydration} %</small></span>
+        const pf = PM.PREFERMENTS[r.data.preferment];
+        return `<li><span><b>${esc(r.name)}</b><small>${esc(st ? st.name : '')}, ${esc(fmt)}, ${r.data.hydration} %${pf ? `, ${esc(pf.name.toLowerCase())}` : ''}</small></span>
           <button class="btn" type="button" data-load="${i}">Usar</button>
           <button class="icon-btn" type="button" data-del="${i}" aria-label="Borrar ${esc(r.name)}"><i data-lucide="trash-2"></i></button></li>`;
       }).join('')
@@ -676,7 +963,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Pestañas
+  // Pestañas y tema
   // ---------------------------------------------------------------------------
   function selectTab(id, focus) {
     $$('.tab').forEach(t => {
@@ -687,20 +974,28 @@
       if (on && focus) t.focus();
     });
   }
-
-  // ---------------------------------------------------------------------------
-  // Tema
-  // ---------------------------------------------------------------------------
   function setThemeIcon() {
     const dark = document.documentElement.dataset.theme === 'dark';
     $('#themeBtn').innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i>`;
     icons();
   }
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------------------------------------------------------------------------
   // Arranque
   // ---------------------------------------------------------------------------
   function init() {
+    // Migra avisos de la versión anterior (sin ámbito)
+    try {
+      const old = JSON.parse(localStorage.getItem('pm.alarms.v1') || 'null');
+      if (old) {
+        const al = load(KEY_ALARMS, {});
+        Object.entries(old).forEach(([k, v]) => { al['plan:' + k] = v; });
+        save(KEY_ALARMS, al);
+        localStorage.removeItem('pm.alarms.v1');
+      }
+    } catch (e) { /* ignorado */ }
+
     buildStyles();
     if (applyHash()) {
       persist();
@@ -709,15 +1004,17 @@
     }
     const form = $('#form');
     form.addEventListener('input', onInput);
-    form.addEventListener('change', e => { if (e.target.type === 'radio' || e.target.type === 'checkbox') return; onInput(e); });
+    form.addEventListener('change', e => { if (e.target.type === 'radio' || e.target.type === 'checkbox' || e.target.type === 'range') return; onInput(e); });
     form.addEventListener('click', onClick);
 
-    $('#timeline').addEventListener('click', e => { const b = e.target.closest('[data-alarm]'); if (b) toggleAlarm(b.dataset.alarm); });
+    const onBell = e => { const b = e.target.closest('[data-alarm]'); if (b) toggleAlarm(b.dataset.alarm); };
+    $('#timeline').addEventListener('click', onBell);
+    $('#aTimeline').addEventListener('click', onBell);
     $('#facts').addEventListener('click', e => {
       const b = e.target.closest('[data-goto]');
-      if (b) { selectTab(b.dataset.goto, true); $('.guide').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+      if (b) { selectTab(b.dataset.goto, true); $('.guide').scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' }); }
     });
-    $('#copyBtn').addEventListener('click', () => copy(summaryText(), 'Resumen copiado.'));
+    $('#copyBtn').addEventListener('click', () => copy(summaryText(R), 'Resumen copiado.'));
     $('#linkBtn').addEventListener('click', async () => {
       const url = shareUrl();
       if (navigator.share && matchMedia('(pointer: coarse)').matches) {
@@ -725,7 +1022,25 @@
       }
       copy(url, 'Enlace copiado. Quien lo abra verá esta receta con sus propias horas.');
     });
-    $('#icsBtn').addEventListener('click', downloadIcs);
+    $('#icsBtn').addEventListener('click', () => downloadIcs(R));
+
+    // Masa en marcha
+    $('#startDoughBtn').addEventListener('click', startDough);
+    $('#endDoughBtn').addEventListener('click', endDough);
+    $('#aCopyBtn').addEventListener('click', () => { const a = getActive(); if (a) copy(summaryText(a.res), 'Resumen copiado.'); });
+    $('#aIcsBtn').addEventListener('click', () => { const a = getActive(); if (a) downloadIcs(a.res, true); });
+    $('#changedBtn').addEventListener('click', openChange);
+    const dlgC = $('#changeDlg');
+    dlgC.addEventListener('input', previewChange);
+    dlgC.addEventListener('change', previewChange);
+    dlgC.addEventListener('click', e => {
+      const c = e.target.closest('[data-cheat]');
+      if (c) { $('#chEat').value = toLocalInput(Number(c.dataset.cheat)); previewChange(); }
+    });
+    $('#chCancel').addEventListener('click', () => dlgC.close());
+    $('#chApply').addEventListener('click', applyChange);
+
+    // Recetas
     const dlg = $('#savedDlg');
     const openSaved = () => { renderSaved(); dlg.showModal(); };
     $('#openSaved').addEventListener('click', openSaved);
@@ -764,8 +1079,12 @@
 
     update();
     setThemeIcon();
-    // Refresca qué paso es el siguiente
-    setInterval(() => { renderTimeline(); icons(); }, 60e3);
+    // Refresca qué paso es el siguiente y la hora de inicio en modo "dime cuándo empezar"
+    setInterval(() => {
+      const el = document.activeElement;
+      const typing = el && el.closest && el.closest('#form') && (el.type === 'number' || el.type === 'datetime-local');
+      update(typing ? el : null);
+    }, 60e3);
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo offline */ });
