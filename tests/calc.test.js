@@ -347,3 +347,22 @@ test('si se bolea al sacar de la nevera, es un único paso', () => {
   const times = future.filter(s => s.key === 'r-fridge-out' || s.key === 'r-ball').map(s => s.time);
   assert.equal(new Set(times).size, times.length, 'no debe haber dos pasos a la misma hora');
 });
+
+test('salsa vodka: receta escalada y paso 2 h antes del horno', () => {
+  const r = PM.calculate(base({ count: 4, sauce: 'vodka' }));
+  const sv = PM.toppings(r).sauces.find(s => s.id === 'vodka');
+  assert.ok(sv && sv.best);
+  assert.ok(parseInt(sv.items[0][0]) >= 225); // 75 % de al menos 300 g
+  const st = r.steps.find(s => s.key === 'sauce');
+  assert.equal(st.title, 'Preparar la salsa vodka');
+  assert.equal(r.bakeStart - st.time, 2 * 3600e3);
+  const t = PM.calculate(base({ count: 4 }));
+  assert.equal(t.bakeStart - t.steps.find(s => s.key === 'sauce').time, 75 * 60e3);
+  assert.ok(!PM.toppings(t).sauces.find(s => s.id === 'vodka').best);
+});
+
+test('salsa vodka: con una pizza propone un mínimo de 300 g', () => {
+  const sv = PM.toppings(PM.calculate(base({ count: 1, sauce: 'vodka' }))).sauces.find(s => s.id === 'vodka');
+  assert.equal(sv.items[0][0], '225 g');
+  assert.match(sv.note, /Cantidades para 300 g/);
+});

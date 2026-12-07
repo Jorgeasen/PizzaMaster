@@ -68,7 +68,7 @@
 
   const DEFAULTS = {
     style: 'napolitana', count: 4, ballWeight: 280, panL: 35, panW: 25, hydration: 65,
-    oven: 'home', kneading: 'mixer', yeastType: 'instant', cheese: 'low',
+    oven: 'home', kneading: 'mixer', yeastType: 'instant', cheese: 'low', sauce: 'tomato',
     semolina: false, ovenLight: false, temp: 22, strategy: 'auto',
     preferment: 'none', prefPct: 30, planMode: 'start', durationH: 24,
   };
@@ -78,7 +78,7 @@
 
   const SHARE_MAP = {
     s: 'style', n: 'count', w: 'ballWeight', pl: 'panL', pw: 'panW', h: 'hydration', o: 'oven', k: 'kneading',
-    y: 'yeastType', c: 'cheese', st: 'strategy', pf: 'preferment', pp: 'prefPct',
+    y: 'yeastType', c: 'cheese', sa: 'sauce', st: 'strategy', pf: 'preferment', pp: 'prefPct',
   };
   function applyHash() {
     if (!location.hash || location.hash.length < 3) return false;
@@ -92,6 +92,7 @@
     }
     if (!PM.STYLES[state.style]) state.style = DEFAULTS.style;
     if (state.preferment !== 'none' && !PM.PREFERMENTS[state.preferment]) state.preferment = 'none';
+    if (state.sauce !== 'vodka') state.sauce = 'tomato';
     return any;
   }
   function shareUrl() {
@@ -184,7 +185,7 @@
     band.style.left = `calc(${pos(st.hyd[0])}% + ${(0.5 - pos(st.hyd[0]) / 100) * 16}px)`;
     band.style.width = `calc(${pos(st.hyd[1]) - pos(st.hyd[0])}%)`;
     $('#hydRec').textContent = `Recomendado ${st.hyd[0]}–${st.hyd[1]} %`;
-    ['oven', 'kneading', 'yeastType', 'cheese', 'strategy', 'preferment', 'planMode'].forEach(n => {
+    ['oven', 'kneading', 'yeastType', 'cheese', 'sauce', 'strategy', 'preferment', 'planMode'].forEach(n => {
       const el = f.querySelector(`input[name="${n}"][value="${state[n]}"]`);
       if (el) el.checked = true;
     });
@@ -635,7 +636,7 @@
 
     const sauces = T.sauces.map(s => `
       <div class="card">
-        <h3>${esc(s.name)}${s.best ? '<span class="badge">Recomendada para tu horno</span>' : ''}</h3>
+        <h3>${esc(s.name)}${s.best ? `<span class="badge">${esc(s.badge || 'Recomendada para tu horno')}</span>` : ''}</h3>
         <p class="hint" style="margin:0">Para ${units}.</p>
         ${recipeList(s.items)}
         <p>${esc(s.note)}</p>

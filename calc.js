@@ -310,6 +310,7 @@
       yeastTypeId: yeastType, yeastType: YEAST_TYPES[yeastType], hydration: hyd,
       pct: { flour: 100, water: hyd, salt: style.salt, oil, sugar },
       warnings, steps: [], ok: true, eat, bakeStart,
+      sauceId: input.sauce === 'vodka' ? 'vodka' : 'tomato',
     };
 
     // Última hora a la que todavía se puede empezar (masa exprés, 1,5 % de levadura)
@@ -638,11 +639,16 @@
       add(t.bakeStart - 3 * H, 'drain', 'Escurrir la mozzarella',
         'Corta la mozzarella fresca en bastones y déjala escurriendo en un colador dentro de la nevera. Así no encharca la base.');
     }
-    add(t.bakeStart - 75 * MIN, 'sauce', 'Preparar la salsa',
-      out.ovenId === 'home' && !isPan && style.id !== 'napolitana'
-        ? 'Prepárala ahora para que esté a temperatura ambiente al montar. Si queda aguada, redúcela 10 min a fuego suave.'
-        : 'Prepárala ahora para que esté a temperatura ambiente al montar: nunca recién salida de la nevera.',
-      { alarm: false });
+    if (out.sauceId === 'vodka') {
+      add(t.bakeStart - 2 * H, 'sauce', 'Preparar la salsa vodka',
+        'Cocínala ahora (unos 30 min) y déjala enfriar destapada: al montar tiene que estar templada o fría y bien espesa. Si la haces la víspera, guárdala en la nevera y sácala 1 h antes.');
+    } else {
+      add(t.bakeStart - 75 * MIN, 'sauce', 'Preparar la salsa',
+        out.ovenId === 'home' && !isPan && style.id !== 'napolitana'
+          ? 'Prepárala ahora para que esté a temperatura ambiente al montar. Si queda aguada, redúcela 10 min a fuego suave.'
+          : 'Prepárala ahora para que esté a temperatura ambiente al montar: nunca recién salida de la nevera.',
+        { alarm: false });
+    }
 
     const preheat = t.bakeStart - out.oven.preheatMin * MIN;
     let pre = out.ovenId === 'high'
@@ -833,6 +839,9 @@
     const napTomato = Math.round(75 * f * sauceMult / 5) * 5;
     const nyTomato = Math.round(95 * f * sauceMult / 5) * 5;
     const bbq = Math.round(40 * f);
+    const vodka = Math.round(95 * f * sauceMult / 5) * 5;
+    const vodkaBatch = Math.max(vodka, 300);
+    const g = (x) => `${Math.max(1, Math.round(x))} g`;
     const sauces = [
       {
         id: 'napoletana', name: 'Salsa napolitana cruda',
@@ -857,6 +866,26 @@
           [`${round(nyTomato * 0.01, 1).toString().replace('.', ',')} g`, 'sal'],
           ['al gusto', 'pimienta negra'],
           [`${Math.round(nyTomato * 0.05)} ml`, 'aceite de oliva virgen extra'],
+        ],
+      },
+      {
+        id: 'vodka', name: 'Salsa vodka',
+        best: out.sauceId === 'vodka', badge: 'La que has elegido',
+        note: (vodka < vodkaBatch
+          ? `Cantidades para ${vodkaBatch} g, porque menos es difícil de cocinar: usa ${vodka} g y guarda el resto para pasta. `
+          : `Salen unos ${vodka} g. `)
+          + 'Pocha la chalota y el ajo en la mantequilla con la guindilla, añade el concentrado y fríelo 3–4 min hasta que oscurezca. Echa el vodka, deja que reduzca a la mitad, añade el tomate y cuece 15–20 min a fuego suave. Fuera del fuego, la nata y el parmesano. Tiene que quedar más espesa que para pasta, y se usa templada o fría. Sin alcohol: cambia el vodka por agua con unas gotas de limón.',
+        items: [
+          [g(vodkaBatch * 0.75), 'tomate triturado'],
+          [g(vodkaBatch * 0.12), 'tomate concentrado'],
+          [`${Math.round(vodkaBatch * 0.10)} ml`, 'vodka'],
+          [`${Math.round(vodkaBatch * 0.15)} ml`, 'nata para cocinar'],
+          [g(vodkaBatch * 0.08), 'parmesano rallado'],
+          [g(vodkaBatch * 0.05), 'mantequilla'],
+          [vodkaBatch <= 400 ? '1/2' : `${Math.ceil(vodkaBatch / 400)}`, vodkaBatch <= 400 ? 'chalota (o 1/4 de cebolla), picada fina' : 'chalotas (o media cebolla por cada una), picadas finas'],
+          [`${Math.max(1, Math.round(vodkaBatch / 250))} ${Math.round(vodkaBatch / 250) > 1 ? 'dientes' : 'diente'}`, 'de ajo'],
+          ['1 pizca', 'guindilla en copos'],
+          ['al gusto', 'sal'],
         ],
       },
       {

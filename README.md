@@ -13,9 +13,9 @@ Calculadora de masa de pizza: ingredientes, levadura y horario paso a paso segú
 - **Prefermentos: poolish y biga.** Ingredientes separados para el prefermento y la masa final. Si el prefermento tiene muchas horas o hace calor, pasa por la nevera.
 - **«Dime cuándo empezar»:** eliges la hora de comer y cuántas horas quieres que fermente, y te dice cuándo empezar. También indica la última hora a la que todavía da tiempo.
 - **Masa en marcha y «Algo ha cambiado»:** al empezar, la masa se guarda con su levadura. Si se mueve la cena o cambia la temperatura, recalcula el resto del horario: nevera si le sobra tiempo, luz del horno si le falta, o te avisa de cuándo estará lista.
-- **Horario inverso** desde la hora de comer: amasado, pliegues, nevera, boleado, salsa, precalentado y horno. Avisa en rojo si tienes que sacar la masa del horno antes de encenderlo.
+- **Horario inverso** desde la hora de comer: amasado, pliegues, nevera, boleado, salsa, precalentado y horno. Si eliges salsa vodka, el horario la pone 2 h antes del horno para que dé tiempo a cocinarla y enfriarla. Avisa en rojo si tienes que sacar la masa del horno antes de encenderlo.
 - **Temperatura del agua** recomendada para que la masa salga de amasar a unos 24 °C.
-- **Guía de montaje:** salsas calculadas para tus pizzas, queso según el horno, orden de los ingredientes y la prueba del dedo.
+- **Guía de montaje:** salsas calculadas para tus pizzas (napolitana cruda, New York, salsa vodka y base blanca BBQ), queso según el horno, orden de los ingredientes y la prueba del dedo.
 - **Para compartir:** resumen para WhatsApp, enlace con la receta, calendario `.ics` con alarmas y recetas guardadas.
 - Modo claro y oscuro, funciona sin conexión y se puede instalar en el móvil.
 
