@@ -92,7 +92,7 @@
     }
     if (!PM.STYLES[state.style]) state.style = DEFAULTS.style;
     if (state.preferment !== 'none' && !PM.PREFERMENTS[state.preferment]) state.preferment = 'none';
-    if (state.sauce !== 'vodka') state.sauce = 'tomato';
+    if (!['vodka', 'pesto'].includes(state.sauce)) state.sauce = 'tomato';
     return any;
   }
   function shareUrl() {

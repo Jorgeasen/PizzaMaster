@@ -310,7 +310,7 @@
       yeastTypeId: yeastType, yeastType: YEAST_TYPES[yeastType], hydration: hyd,
       pct: { flour: 100, water: hyd, salt: style.salt, oil, sugar },
       warnings, steps: [], ok: true, eat, bakeStart,
-      sauceId: input.sauce === 'vodka' ? 'vodka' : 'tomato',
+      sauceId: input.sauce === 'vodka' || input.sauce === 'pesto' ? input.sauce : 'tomato',
     };
 
     // Última hora a la que todavía se puede empezar (masa exprés, 1,5 % de levadura)
@@ -642,6 +642,12 @@
     if (out.sauceId === 'vodka') {
       add(t.bakeStart - 2 * H, 'sauce', 'Preparar la salsa vodka',
         'Cocínala ahora (unos 30 min) y déjala enfriar destapada: al montar tiene que estar templada o fría y bien espesa. Si la haces la víspera, guárdala en la nevera y sácala 1 h antes.');
+    } else if (out.sauceId === 'pesto') {
+      add(t.bakeStart - 75 * MIN, 'sauce', 'Preparar el pesto',
+        out.ovenId === 'high'
+          ? 'Prepáralo ahora y tápalo con film pegado a la superficie para que no se oscurezca. En el horno pizzero la albahaca se quema: hornea la pizza en blanco y pon el pesto al sacarla.'
+          : 'Prepáralo ahora y tápalo con film pegado a la superficie para que no se oscurezca. Úsalo a temperatura ambiente.',
+        { alarm: false });
     } else {
       add(t.bakeStart - 75 * MIN, 'sauce', 'Preparar la salsa',
         out.ovenId === 'home' && !isPan && style.id !== 'napolitana'
@@ -842,6 +848,8 @@
     const vodka = Math.round(95 * f * sauceMult / 5) * 5;
     const vodkaBatch = Math.max(vodka, 300);
     const g = (x) => `${Math.max(1, Math.round(x))} g`;
+    const pesto = Math.round(45 * f * sauceMult / 5) * 5;
+    const pestoBatch = Math.max(pesto, 150);
     const sauces = [
       {
         id: 'napoletana', name: 'Salsa napolitana cruda',
@@ -886,6 +894,26 @@
           [`${Math.max(1, Math.round(vodkaBatch / 250))} ${Math.round(vodkaBatch / 250) > 1 ? 'dientes' : 'diente'}`, 'de ajo'],
           ['1 pizca', 'guindilla en copos'],
           ['al gusto', 'sal'],
+        ],
+      },
+      {
+        id: 'pesto', name: 'Pesto genovés',
+        best: out.sauceId === 'pesto', badge: 'La que has elegido',
+        note: (pesto < pestoBatch
+          ? `Cantidades para ${pestoBatch} g, lo mínimo para que la batidora lo triture bien: usa ${pesto} g y guarda el resto en un tarro cubierto de aceite. `
+          : `Salen unos ${pesto} g. `)
+          + 'Tritura el ajo, los piñones y la sal; añade la albahaca seca (bien escurrida si la lavas) y tritura a golpes cortos con el aceite, para que no se caliente y ennegrezca. Al final, los quesos. '
+          + (out.ovenId === 'high'
+            ? 'En el horno pizzero la albahaca se quema: hornea con mozzarella (y si quieres un poco de ricotta o nata) y pon el pesto a cucharadas al sacarla.'
+            : 'En el horno de casa puedes usarlo como base, en capa fina; o, para más aroma, ponerlo a cucharadas al sacar la pizza.'),
+        items: [
+          [`${Math.max(1, Math.round(pestoBatch * 0.25))} g`, 'albahaca fresca, solo las hojas'],
+          [`${Math.round(pestoBatch * 0.45)} ml`, 'aceite de oliva virgen extra (suave)'],
+          [`${Math.max(1, Math.round(pestoBatch * 0.15))} g`, 'parmesano rallado'],
+          [`${Math.max(1, Math.round(pestoBatch * 0.08))} g`, 'pecorino rallado (o más parmesano)'],
+          [`${Math.max(1, Math.round(pestoBatch * 0.08))} g`, 'piñones'],
+          [pestoBatch <= 250 ? '1/2' : `${Math.round(pestoBatch / 250)}`, pestoBatch <= 250 ? 'diente de ajo, sin el germen' : 'dientes de ajo, sin el germen'],
+          ['1 pizca', 'sal gorda'],
         ],
       },
       {

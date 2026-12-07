@@ -366,3 +366,14 @@ test('salsa vodka: con una pizza propone un mínimo de 300 g', () => {
   assert.equal(sv.items[0][0], '225 g');
   assert.match(sv.note, /Cantidades para 300 g/);
 });
+
+test('pesto: receta en la guía, paso propio y aviso en horno pizzero', () => {
+  const r = PM.calculate(base({ count: 4, sauce: 'pesto' }));
+  const p = PM.toppings(r).sauces.find(s => s.id === 'pesto');
+  assert.ok(p && p.best);
+  const st = r.steps.find(s => s.key === 'sauce');
+  assert.equal(st.title, 'Preparar el pesto');
+  const hi = PM.calculate(base({ count: 1, sauce: 'pesto', oven: 'high' }));
+  assert.match(hi.steps.find(s => s.key === 'sauce').detail, /al sacarla/);
+  assert.match(PM.toppings(hi).sauces.find(s => s.id === 'pesto').note, /Cantidades para 150 g/);
+});
