@@ -1,0 +1,50 @@
+# PizzaMaster
+
+Calculadora de masa de pizza: ingredientes, levadura y horario paso a paso según el estilo, tu horno y la temperatura de casa.
+
+**Úsala aquí:** https://jorgeasen.github.io/PizzaMaster/
+
+## Qué hace
+
+- **Cuatro estilos:** napolitana, New York, romana en bandeja y Detroit, cada uno con su fórmula de porcentaje panadero.
+- **Ingredientes al gramo** a partir del número de pizzas y el peso de cada bola, o de las medidas del molde en los estilos de bandeja.
+- **Levadura calculada** según las horas disponibles y la temperatura, para levadura seca de panadería, seca activa o fresca. Con cantidades diminutas propone el método de dilución.
+- **Fermentación automática, a temperatura ambiente o mixta** (ambiente + nevera). La automática elige la nevera cuando hay demasiadas horas para hacerlo todo a ambiente.
+- **Horario inverso** desde la hora de comer: amasado, pliegues, nevera, boleado, salsa, precalentado y horno. Avisa en rojo si tienes que sacar la masa del horno antes de encenderlo.
+- **Temperatura del agua** recomendada para que la masa salga de amasar a unos 24 °C.
+- **Guía de montaje:** salsas calculadas para tus pizzas, queso según el horno, orden de los ingredientes y la prueba del dedo.
+- **Para compartir:** resumen para WhatsApp, enlace con la receta, calendario `.ics` con alarmas y recetas guardadas.
+- Modo claro y oscuro, funciona sin conexión y se puede instalar en el móvil.
+
+## Cómo se calcula la levadura
+
+1. **Tabla** (`calc.js`, `TABLE`): % de levadura seca de panadería por temperatura (17–26 °C) y horas (4–24 h). Sale de mediciones reales en cocinas caseras y se interpola entre casillas.
+2. **Fórmula** ajustada por mínimos cuadrados a esas mediciones:
+
+   `ln % = 3,036 − 1,785·ln h − 0,123·(T − 20) − 0,0347·(T − 20)·ln h`
+
+   El último término hace que el calor pese más cuanto más larga es la fermentación. Se usa fuera del rango de la tabla, empalmada con su borde para que no haya saltos.
+3. **Nevera:** a 4 °C la masa fermenta a ~15 % de la velocidad que a 20 °C. Las horas de nevera se convierten en horas equivalentes a la temperatura de casa y se suman a las de ambiente.
+4. **Tipos:** seca activa ×1,25; fresca ×3.
+
+## Publicarla en GitHub Pages
+
+No hay paso de compilación. En el repositorio, *Settings › Pages › Deploy from a branch*, rama `main`, carpeta `/ (root)`.
+
+## Desarrollo
+
+```
+index.html             interfaz y estilos
+calc.js                motor de cálculo puro (sin DOM), también se carga desde Node
+app.js                 formulario, render, avisos, calendario, recetas
+sw.js                  modo sin conexión
+tests/calc.test.js     tests del motor
+```
+
+Tests (Node 18 o superior):
+
+```
+node --test tests/calc.test.js
+```
+
+Para probarla en local, sirve la carpeta con cualquier servidor estático, por ejemplo `npx serve`. Abriendo `index.html` directamente también funciona, pero sin modo offline.

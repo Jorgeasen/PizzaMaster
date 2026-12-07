@@ -1,0 +1,559 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PizzaMaster: calculadora de masa de pizza</title>
+  <meta name="description" content="Calcula los ingredientes, la levadura y el horario de tu masa de pizza según el estilo, tu horno y la temperatura de casa.">
+  <meta name="theme-color" content="#2340A8">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+  <script>
+    // Tema antes de pintar, para evitar parpadeo
+    (function () {
+      var t = localStorage.getItem('pm.theme');
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <style>
+    :root {
+      --glaze: #F5F7FB;
+      --surface: #FFFFFF;
+      --surface-2: #EDF1F8;
+      --ink: #18203A;
+      --muted: #56607A;
+      --line: #D7DEEA;
+      --cobalt: #2340A8;
+      --cobalt-soft: #DCE4FA;
+      --saffron: #E8A317;
+      --saffron-soft: #FCEFCF;
+      --tomato: #C2321E;
+      --tomato-soft: #FBE3DE;
+      --basil: #2D7448;
+      --basil-soft: #DDF0E3;
+      --on-cobalt: #FFFFFF;
+      --tile-bg: #F5F7FB;
+      --tile-ink: #2340A8;
+      --radius-s: 8px;
+      --radius-m: 14px;
+      --radius-l: 22px;
+      --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+      --body: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
+      color-scheme: light;
+    }
+    [data-theme="dark"] {
+      --glaze: #0F1730;
+      --surface: #172143;
+      --surface-2: #1E2A52;
+      --ink: #EEF1F9;
+      --muted: #A6B0CC;
+      --line: #2C3A69;
+      --cobalt: #8FA9FF;
+      --cobalt-soft: #24336A;
+      --saffron: #F2B53A;
+      --saffron-soft: #3A3218;
+      --tomato: #FF8A73;
+      --tomato-soft: #44201C;
+      --basil: #7FD39C;
+      --basil-soft: #1C3A2A;
+      --on-cobalt: #0F1730;
+      --tile-bg: #172143;
+      --tile-ink: #5D7BE6;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--glaze); color: var(--ink);
+      font-family: var(--body); font-size: 17px; line-height: 1.5;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    :focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; border-radius: 6px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    [data-lucide], svg.lucide { width: 1.1em; height: 1.1em; stroke-width: 2; vertical-align: -0.15em; flex: none; }
+
+    /* ---- Cabecera: franja de azulejos ---- */
+    .tiles {
+      height: 64px;
+      background-color: var(--tile-bg);
+      background-image: var(--tile-svg);
+      background-size: 56px 56px;
+      border-bottom: 4px solid var(--cobalt);
+    }
+    :root { --tile-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 7c5 8 5 13 0 21c-5-8-5-13 0-21zM28 49c5-8 5-13 0-21c-5 8-5 13 0 21zM7 28c8-5 13-5 21 0c-8 5-13 5-21 0zM49 28c-8-5-13-5-21 0c8 5 13 5 21 0z' fill='%232340A8'/%3E%3Ccircle cx='28' cy='28' r='3.6' fill='%23E8A317'/%3E%3Cpath d='M0 0h11L0 11zM56 0H45l11 11zM0 56h11L0 45zM56 56H45l11-11z' fill='%232340A8'/%3E%3C/svg%3E"); }
+    [data-theme="dark"] { --tile-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 7c5 8 5 13 0 21c-5-8-5-13 0-21zM28 49c5-8 5-13 0-21c-5 8-5 13 0 21zM7 28c8-5 13-5 21 0c-8 5-13 5-21 0zM49 28c-8-5-13-5-21 0c8 5 13 5 21 0z' fill='%235D7BE6'/%3E%3Ccircle cx='28' cy='28' r='3.6' fill='%23F2B53A'/%3E%3Cpath d='M0 0h11L0 11zM56 0H45l11 11zM0 56h11L0 45zM56 56H45l11-11z' fill='%235D7BE6'/%3E%3C/svg%3E"); }
+
+    .masthead {
+      max-width: 1180px; margin: -34px auto 0; padding: 0 16px;
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+    }
+    .brand {
+      background: var(--surface); border: 2px solid var(--cobalt); border-radius: var(--radius-m);
+      padding: 10px 18px 12px; box-shadow: 0 6px 0 var(--cobalt);
+    }
+    .brand h1 {
+      margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(28px, 6vw, 40px);
+      line-height: 1; letter-spacing: -0.02em; color: var(--cobalt);
+      font-variation-settings: 'opsz' 96;
+    }
+    .brand p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+    .top-actions { display: flex; gap: 8px; padding-bottom: 6px; }
+    @media (max-width: 520px) { .lbl-saved { display: none; } .brand p { font-size: 14px; } }
+    .results, .form, .panel { min-width: 0; }
+
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; min-width: 44px; padding: 0 12px;
+      border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--cobalt); }
+
+    /* ---- Disposición ---- */
+    .layout {
+      max-width: 1180px; margin: 28px auto 0; padding: 0 16px 40px;
+      display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr);
+    }
+    @media (min-width: 960px) {
+      .layout { grid-template-columns: minmax(380px, 440px) minmax(0, 1fr); align-items: start; }
+      .results { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; scrollbar-gutter: stable; padding-right: 4px; }
+    }
+
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 20px; }
+    .form { display: grid; gap: 4px; }
+    fieldset { border: 0; margin: 0; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
+    fieldset:first-child { border-top: 0; padding-top: 0; }
+    legend, .h3 {
+      font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: -0.01em;
+      padding: 0; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+    }
+    .field-label { display: block; font-weight: 700; font-size: 15px; margin: 12px 0 6px; }
+    .hint { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+
+    /* Tarjetas de estilo */
+    .styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .style-card { position: relative; }
+    .style-card input { position: absolute; opacity: 0; inset: 0; }
+    .style-card label {
+      display: block; height: 100%; cursor: pointer; padding: 12px; border-radius: var(--radius-m);
+      border: 2px solid var(--line); background: var(--surface);
+    }
+    .style-card label b { display: block; font-family: var(--display); font-size: 18px; font-weight: 700; line-height: 1.15; }
+    .style-card label span { display: block; font-size: 13.5px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+    .style-card input:checked + label { border-color: var(--cobalt); background: var(--cobalt-soft); }
+    .style-card input:focus-visible + label { outline: 3px solid var(--saffron); outline-offset: 2px; }
+
+    /* Segmentados */
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .seg label {
+      flex: 1 1 auto; text-align: center; cursor: pointer; padding: 9px 12px; min-height: 44px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 1.5px solid var(--line); border-radius: var(--radius-s); background: var(--surface); font-size: 15px;
+      flex-wrap: wrap; line-height: 1.2;
+    }
+    .seg input:checked + label { background: var(--cobalt); border-color: var(--cobalt); color: var(--on-cobalt); font-weight: 700; }
+    .seg input:focus-visible + label { outline: 3px solid var(--saffron); outline-offset: 2px; }
+    .seg input:disabled + label { opacity: .45; cursor: not-allowed; }
+
+    .checks { display: grid; gap: 8px; }
+    .check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 8px 0; }
+    .check input { width: 22px; height: 22px; accent-color: var(--cobalt); margin: 1px 0 0; flex: none; }
+    .check small { display: block; color: var(--muted); font-size: 13.5px; }
+
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .stepper { display: inline-flex; align-items: center; border: 1.5px solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
+    .stepper button { width: 46px; height: 46px; border: 0; background: var(--surface-2); cursor: pointer; font-size: 22px; font-weight: 700; }
+    .stepper output { min-width: 52px; text-align: center; font-family: var(--display); font-size: 22px; font-weight: 700; }
+    .num {
+      width: 110px; height: 46px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: var(--radius-s);
+      background: var(--surface); font-family: var(--display); font-size: 20px; font-weight: 600;
+    }
+    .num.small { width: 84px; }
+    .unit { color: var(--muted); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chip {
+      border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px;
+      font-size: 14px; cursor: pointer; min-height: 36px;
+    }
+    .chip:hover, .chip[aria-pressed="true"] { border-color: var(--cobalt); color: var(--cobalt); }
+
+    /* Slider */
+    .slider-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .slider-val { font-family: var(--display); font-size: 30px; font-weight: 800; color: var(--cobalt); }
+    .slider-wrap { position: relative; padding-top: 6px; }
+    input[type=range] { width: 100%; accent-color: var(--cobalt); height: 32px; margin: 0; }
+    .range-band {
+      position: absolute; top: 2px; height: 6px; border-radius: 3px; background: var(--saffron);
+      pointer-events: none;
+    }
+    .range-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+
+    .dt { height: 46px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: var(--radius-s); background: var(--surface); min-width: 0; flex: 1 1 210px; }
+
+    /* ---- Resultados ---- */
+    .results { display: grid; gap: 18px; }
+    .alerts { display: grid; gap: 8px; }
+    .alert {
+      display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-m);
+      font-size: 15.5px; border: 1.5px solid transparent;
+    }
+    .alert.error { background: var(--tomato-soft); border-color: var(--tomato); }
+    .alert.error svg { color: var(--tomato); }
+    .alert.warn { background: var(--saffron-soft); border-color: var(--saffron); }
+    .alert.info, .alert.tip { background: var(--surface-2); }
+    .alert svg { margin-top: 3px; }
+
+    .scale { padding: 22px 22px 16px; }
+    .scale-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .scale-head h2 { margin: 0; font-family: var(--display); font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
+    .scale-head p { margin: 0; color: var(--muted); }
+    .ing { list-style: none; margin: 0; padding: 0; }
+    .ing li {
+      display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px;
+      padding: 10px 0; border-bottom: 1px dashed var(--line);
+    }
+    .ing li:last-child { border-bottom: 0; }
+    .ing .name { font-weight: 700; font-size: 18px; }
+    .ing .pct { color: var(--muted); font-size: 14px; font-weight: 400; margin-left: 6px; }
+    .ing .w {
+      font-family: var(--display); font-weight: 700; font-size: 34px; line-height: 1;
+      font-variant-numeric: tabular-nums; letter-spacing: -0.02em; text-align: right;
+      font-variation-settings: 'opsz' 96;
+    }
+    .ing .w small { font-size: 18px; font-weight: 600; color: var(--muted); margin-left: 3px; }
+    .ing li.flour .w { font-size: clamp(48px, 10vw, 64px); color: var(--cobalt); }
+    .ing li.yeast .w { color: var(--basil); }
+    .ing .note { grid-column: 1 / -1; color: var(--muted); font-size: 14.5px; }
+    .ing .note b { color: var(--ink); }
+    .dilution { grid-column: 1 / -1; background: var(--basil-soft); border-radius: var(--radius-s); padding: 10px 12px; font-size: 14.5px; }
+
+    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .fact { background: var(--surface-2); border-radius: var(--radius-m); padding: 14px; }
+    .fact h3 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 6px; align-items: center; color: var(--muted); font-weight: 700; }
+    .fact p { margin: 0; }
+    .fact .big { font-family: var(--display); font-size: 22px; font-weight: 700; line-height: 1.2; }
+    .linkish { background: none; border: 0; padding: 0; color: var(--cobalt); text-decoration: underline; cursor: pointer; font-size: 14.5px; }
+    .src { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 999px; background: var(--basil-soft); color: var(--basil); font-weight: 700; }
+    .src.est { background: var(--saffron-soft); color: var(--ink); }
+
+    /* Cronograma */
+    .timeline { list-style: none; margin: 0; padding: 0; }
+    .tl-day { font-family: var(--display); font-weight: 700; color: var(--muted); font-size: 15px; padding: 10px 0 4px 92px; text-transform: none; }
+    .tl {
+      display: grid; grid-template-columns: 76px 16px 1fr; gap: 0 12px; position: relative;
+    }
+    .tl .time { font-family: var(--display); font-weight: 700; font-size: 22px; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.3; }
+    .tl .rail { position: relative; }
+    .tl .rail::before { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+    .tl .rail::after {
+      content: ''; position: absolute; left: 1px; top: 8px; width: 14px; height: 14px; border-radius: 50%;
+      background: var(--surface); border: 3px solid var(--cobalt);
+    }
+    .tl.minor .rail::after { width: 10px; height: 10px; left: 3px; top: 10px; border-width: 2px; }
+    .tl.past { opacity: .55; }
+    .tl.next .rail::after { background: var(--saffron); border-color: var(--saffron); box-shadow: 0 0 0 5px var(--saffron-soft); }
+    .tl .body { padding-bottom: 18px; }
+    .tl .title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tl .title b { font-size: 18px; line-height: 1.3; }
+    .tl.minor .title b { font-size: 16px; font-weight: 700; }
+    .tl .detail { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+    .tl .crit {
+      margin-top: 8px; background: var(--tomato); color: #fff; font-weight: 700; padding: 10px 12px;
+      border-radius: var(--radius-s); display: flex; gap: 8px; align-items: center;
+    }
+    [data-theme="dark"] .tl .crit { color: #2A0B06; }
+    .bell { min-height: 36px; min-width: 36px; padding: 0 10px; font-size: 14px; }
+    .bell[aria-pressed="true"] { background: var(--saffron); border-color: var(--saffron); color: #2A1E00; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px;
+      border-radius: var(--radius-s); border: 1.5px solid var(--cobalt); background: var(--surface);
+      color: var(--cobalt); font-weight: 700; cursor: pointer;
+    }
+    .btn.primary { background: var(--cobalt); color: var(--on-cobalt); }
+    .btn:hover { filter: brightness(1.05); }
+
+    /* ---- Guía ---- */
+    .guide { max-width: 1180px; margin: 0 auto; padding: 0 16px 60px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 2px solid var(--line); margin-bottom: 18px; }
+    .tab {
+      border: 0; background: none; padding: 12px 14px; cursor: pointer; font-family: var(--display);
+      font-weight: 700; font-size: 18px; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px;
+    }
+    .tab[aria-selected="true"] { color: var(--cobalt); border-color: var(--cobalt); }
+    .tabpanel { display: grid; gap: 16px; }
+    .tabpanel[hidden] { display: none; }
+    .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 18px 20px; }
+    .card h3 { margin: 0 0 8px; font-family: var(--display); font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card p, .card li { max-width: 68ch; }
+    .card ul, .card ol { padding-left: 20px; margin: 8px 0; }
+    .card li { margin: 4px 0; }
+    .badge { font-family: var(--body); font-size: 13px; font-weight: 700; background: var(--saffron); color: #2A1E00; border-radius: 999px; padding: 2px 10px; }
+    .recipe { list-style: none; padding: 0; margin: 8px 0; }
+    .recipe li { display: grid; grid-template-columns: 96px 1fr; gap: 10px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+    .recipe li b { font-family: var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+    .finger { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .finger div { border-radius: var(--radius-m); padding: 12px 14px; background: var(--surface-2); }
+    .finger div.good { background: var(--basil-soft); }
+    .finger b { display: block; font-family: var(--display); font-size: 17px; }
+
+    .ytable-wrap { overflow-x: auto; }
+    table.ytable { border-collapse: collapse; font-variant-numeric: tabular-nums; width: 100%; min-width: 560px; }
+    .ytable th, .ytable td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+    .ytable thead th { font-family: var(--display); color: var(--muted); }
+    .ytable tbody th { font-family: var(--display); }
+    .ytable td.near { background: var(--saffron-soft); font-weight: 700; outline: 2px solid var(--saffron); outline-offset: -2px; }
+    .ytable td.measured { text-decoration: underline; text-decoration-color: var(--basil); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+    footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 100px; color: var(--muted); font-size: 14px; }
+
+    /* Barra inferior en móvil */
+    .mobile-bar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--cobalt); color: var(--on-cobalt);
+      font-family: var(--display); font-weight: 700; font-size: 16px;
+    }
+    .mobile-bar span { flex: 1; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+    .mobile-bar a { color: inherit; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
+    @media (min-width: 960px) { .mobile-bar { display: none; } footer { padding-bottom: 40px; } }
+
+    /* Diálogo y toast */
+    dialog { border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); color: var(--ink); padding: 20px; width: min(520px, calc(100vw - 32px)); }
+    dialog::backdrop { background: rgba(10, 16, 40, .55); }
+    dialog h2 { margin: 0 0 12px; font-family: var(--display); }
+    .saved { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+    .saved li { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-s); padding: 8px 10px; }
+    .saved li span { flex: 1; }
+    .saved small { color: var(--muted); display: block; }
+    .text-in { height: 46px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: var(--radius-s); background: var(--surface); flex: 1; min-width: 0; }
+    .toast {
+      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 50;
+      background: var(--ink); color: var(--glaze); padding: 12px 18px; border-radius: 999px; font-weight: 700;
+      box-shadow: 0 8px 24px rgba(0,0,0,.25); max-width: calc(100vw - 32px);
+    }
+    .toast[hidden] { display: none; }
+    @media (min-width: 960px) { .toast { bottom: 28px; } }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .ing .w { transition: color .2s; }
+      .toast { animation: pop .18s ease-out; }
+      @keyframes pop { from { transform: translate(-50%, 8px); opacity: 0; } }
+    }
+    @media print {
+      .tiles, .top-actions, .form, .actions, .mobile-bar, .bell, .tabs, footer { display: none !important; }
+      .layout { display: block; }
+      .results { position: static; max-height: none; overflow: visible; }
+      .tabpanel[hidden] { display: grid !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="tiles" aria-hidden="true"></div>
+  <header class="masthead">
+    <div class="brand">
+      <h1>PizzaMaster</h1>
+      <p>Masa, levadura y horario para tus pizzas</p>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="openSaved" type="button" aria-label="Mis recetas guardadas"><i data-lucide="book-marked"></i><span class="lbl-saved">Mis recetas</span></button>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Cambiar entre modo claro y oscuro"><i data-lucide="moon"></i></button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ================= FORMULARIO ================= -->
+    <form class="panel form" id="form" autocomplete="off" onsubmit="return false">
+      <fieldset>
+        <legend><i data-lucide="pizza"></i> Estilo</legend>
+        <div class="styles" id="styles"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend><i data-lucide="scale"></i> Cantidad</legend>
+        <span class="field-label" id="countLbl">Número de pizzas</span>
+        <div class="stepper" role="group" aria-labelledby="countLbl">
+          <button type="button" data-step="-1" aria-label="Una pizza menos">−</button>
+          <output id="countOut" aria-live="polite">4</output>
+          <button type="button" data-step="1" aria-label="Una pizza más">+</button>
+        </div>
+
+        <div id="roundBox">
+          <label class="field-label" for="ballWeight">Peso de cada bola</label>
+          <div class="row">
+            <input class="num" type="number" id="ballWeight" name="ballWeight" min="150" max="700" step="5" inputmode="numeric">
+            <span class="unit">g</span>
+            <span class="hint" id="diamHint" style="margin:0"></span>
+          </div>
+          <div class="chips" id="ballChips"></div>
+        </div>
+
+        <div id="panBox" hidden>
+          <span class="field-label" id="panLbl">Medidas del molde o bandeja (interior)</span>
+          <div class="row" role="group" aria-labelledby="panLbl">
+            <input class="num small" type="number" id="panL" name="panL" min="15" max="70" step="1" inputmode="numeric" aria-label="Largo en centímetros">
+            <span class="unit">×</span>
+            <input class="num small" type="number" id="panW" name="panW" min="15" max="60" step="1" inputmode="numeric" aria-label="Ancho en centímetros">
+            <span class="unit">cm</span>
+          </div>
+          <div class="chips" id="panChips"></div>
+          <p class="hint" id="panHint"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend><i data-lucide="droplets"></i> Hidratación</legend>
+        <div class="slider-head">
+          <label for="hydration" class="field-label" style="margin:0">Agua sobre el peso de la harina</label>
+          <span class="slider-val"><output id="hydOut">65</output> %</span>
+        </div>
+        <div class="slider-wrap">
+          <div class="range-band" id="hydBand" aria-hidden="true"></div>
+          <input type="range" id="hydration" name="hydration" min="55" max="80" step="1">
+        </div>
+        <div class="range-scale"><span>55 %</span><span id="hydRec"></span><span>80 %</span></div>
+      </fieldset>
+
+      <fieldset>
+        <legend><i data-lucide="flame"></i> Equipo</legend>
+        <span class="field-label" id="ovenLbl">Horno</span>
+        <div class="seg" role="radiogroup" aria-labelledby="ovenLbl">
+          <input type="radio" name="oven" id="oven-home" value="home"><label for="oven-home">Horno de casa <small>(250–275 °C)</small></label>
+          <input type="radio" name="oven" id="oven-high" value="high"><label for="oven-high">Horno pizzero <small>(~400 °C)</small></label>
+        </div>
+        <p class="hint" id="ovenHint">Horno pizzero: Ooni, Ariete, Gozney, Effeuno y similares.</p>
+
+        <span class="field-label" id="kneadLbl">Amasado</span>
+        <div class="seg" role="radiogroup" aria-labelledby="kneadLbl">
+          <input type="radio" name="kneading" id="knead-mixer" value="mixer"><label for="knead-mixer">Amasadora</label>
+          <input type="radio" name="kneading" id="knead-hand" value="hand"><label for="knead-hand">A mano</label>
+        </div>
+
+        <span class="field-label" id="yeastLbl">Levadura</span>
+        <div class="seg" role="radiogroup" aria-labelledby="yeastLbl">
+          <input type="radio" name="yeastType" id="y-instant" value="instant"><label for="y-instant">Seca de panadería</label>
+          <input type="radio" name="yeastType" id="y-active" value="active"><label for="y-active">Seca activa</label>
+          <input type="radio" name="yeastType" id="y-fresh" value="fresh"><label for="y-fresh">Fresca</label>
+        </div>
+        <p class="hint">La de sobre del supermercado suele ser seca de panadería (instantánea). La seca activa es granulada y se hidrata antes.</p>
+
+        <span class="field-label" id="cheeseLbl">Queso</span>
+        <div class="seg" role="radiogroup" aria-labelledby="cheeseLbl">
+          <input type="radio" name="cheese" id="ch-low" value="low"><label for="ch-low">Mozzarella rallada o en bloque</label>
+          <input type="radio" name="cheese" id="ch-fresh" value="fresh"><label for="ch-fresh">Mozzarella fresca</label>
+        </div>
+
+        <span class="field-label">Tengo</span>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="semolina" name="semolina"><span>Sémola rimacinata<small>Para estirar sin que se pegue (por ejemplo, la de Caputo).</small></span></label>
+          <label class="check"><input type="checkbox" id="ovenLight" name="ovenLight"><span>Luz en el horno para fermentar<small>Con el horno apagado y la luz encendida dentro se está a ~24 °C. Se usa si en casa hace 21 °C o menos.</small></span></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend><i data-lucide="clock"></i> Tiempo y temperatura</legend>
+        <div class="slider-head">
+          <label for="temp" class="field-label" style="margin:0">Temperatura en casa ahora</label>
+          <span class="slider-val"><output id="tempOut">22</output> °C</span>
+        </div>
+        <input type="range" id="temp" name="temp" min="15" max="32" step="0.5">
+
+        <label class="field-label" for="start">Empiezo a amasar</label>
+        <div class="row">
+          <input class="dt" type="datetime-local" id="start" name="start">
+          <button type="button" class="chip" id="nowBtn">Ahora</button>
+        </div>
+
+        <label class="field-label" for="eat">Hora de comer</label>
+        <div class="row">
+          <input class="dt" type="datetime-local" id="eat" name="eat">
+        </div>
+        <div class="chips" id="eatChips"></div>
+
+        <span class="field-label" id="stratLbl">Fermentación</span>
+        <div class="seg" role="radiogroup" aria-labelledby="stratLbl">
+          <input type="radio" name="strategy" id="st-auto" value="auto"><label for="st-auto">Automática</label>
+          <input type="radio" name="strategy" id="st-ambient" value="ambient"><label for="st-ambient">Todo a ambiente</label>
+          <input type="radio" name="strategy" id="st-mixed" value="mixed"><label for="st-mixed">Ambiente + nevera</label>
+        </div>
+        <p class="hint" id="stratHint"></p>
+      </fieldset>
+    </form>
+
+    <!-- ================= RESULTADOS ================= -->
+    <section class="results" id="results" aria-live="polite" aria-label="Resultado">
+      <div class="alerts" id="alerts"></div>
+
+      <div class="panel scale">
+        <div class="scale-head">
+          <h2>Ingredientes</h2>
+          <p id="totalLine"></p>
+        </div>
+        <ul class="ing" id="ing"></ul>
+      </div>
+
+      <div class="facts" id="facts"></div>
+
+      <div class="panel">
+        <div class="scale-head" style="margin-bottom:14px">
+          <h2 style="margin:0;font-family:var(--display);font-size:24px;font-weight:800">Horario</h2>
+          <p id="alarmNote" class="hint" style="margin:0"></p>
+        </div>
+        <ol class="timeline" id="timeline"></ol>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" type="button" id="copyBtn"><i data-lucide="copy"></i>Copiar resumen</button>
+        <a class="btn" id="waBtn" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Enviar por WhatsApp</a>
+        <button class="btn" type="button" id="icsBtn"><i data-lucide="calendar-plus"></i>Añadir al calendario</button>
+        <button class="btn" type="button" id="saveBtn"><i data-lucide="bookmark-plus"></i>Guardar receta</button>
+        <button class="btn" type="button" id="linkBtn"><i data-lucide="link"></i>Copiar enlace</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= GUÍA ================= -->
+  <section class="guide" aria-label="Guía">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-mont" aria-controls="p-mont" aria-selected="true">Montaje, salsas y queso</button>
+      <button class="tab" role="tab" id="tab-prob" aria-controls="p-prob" aria-selected="false" tabindex="-1">¿Está lista la masa?</button>
+      <button class="tab" role="tab" id="tab-tab" aria-controls="p-tab" aria-selected="false" tabindex="-1">Tabla de levadura</button>
+    </div>
+    <div class="tabpanel" role="tabpanel" id="p-mont" aria-labelledby="tab-mont"></div>
+    <div class="tabpanel" role="tabpanel" id="p-prob" aria-labelledby="tab-prob" hidden></div>
+    <div class="tabpanel" role="tabpanel" id="p-tab" aria-labelledby="tab-tab" hidden></div>
+  </section>
+
+  <footer>
+    <p>Las cantidades de levadura salen de mediciones reales en cocinas caseras y de una fórmula ajustada a ellas. Cada levadura y cada cocina son distintas: usa la prueba del dedo para decidir. Tus ajustes se guardan solo en este navegador.</p>
+  </footer>
+
+  <div class="mobile-bar" id="mobileBar">
+    <span id="mobileSum"></span>
+    <a href="#results"><i data-lucide="arrow-down"></i>Ver</a>
+  </div>
+
+  <dialog id="savedDlg" aria-labelledby="savedTitle">
+    <h2 id="savedTitle">Mis recetas</h2>
+    <form method="dialog" id="saveForm" class="row" onsubmit="return false">
+      <label for="recipeName" class="sr-only">Nombre de la receta</label>
+      <input class="text-in" id="recipeName" placeholder="Nombre, p. ej. Napolitana del sábado" maxlength="60">
+      <button class="btn primary" type="button" id="doSave"><i data-lucide="bookmark-plus"></i>Guardar</button>
+    </form>
+    <ul class="saved" id="savedList"></ul>
+    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="closeSaved">Cerrar</button></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="calc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

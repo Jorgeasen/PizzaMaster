@@ -1,0 +1,14 @@
+{
+  "name": "PizzaMaster",
+  "short_name": "PizzaMaster",
+  "description": "Ingredientes, levadura y horario para tu masa de pizza.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F5F7FB",
+  "theme_color": "#2340A8",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
