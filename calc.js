@@ -23,6 +23,7 @@
       blurb: 'Fina y grande, crujiente por fuera y flexible.',
       hyd: [60, 63], hydDefault: 62, salt: 2.5, oil: 2.75, sugar: 1.5,
       shape: 'round', tf: 0.36, ball: { high: 260, home: 450 },
+      ballChips: [[260, 'Individual'], [350, 'Mediana'], [450, 'Familiar'], [550, 'Grande']],
       flour: 'Harina de fuerza (W 300 o más, tipo panificable o manitoba suave).',
     },
     romana: {
@@ -39,6 +40,24 @@
       shape: 'pan', density: 0.5, pan: { l: 35, w: 25 },
       flour: 'Harina de fuerza (W 280–320).',
     },
+    letras: {
+      id: 'letras', name: 'Estilo letras rojas', chain: true, homeOnly: true,
+      blurb: 'Gruesa, esponjosa y algo dulce, como la de reparto. En bandeja redonda.',
+      hyd: [58, 62], hydDefault: 60, salt: 2, oil: 5, sugar: 3.5, milk: 3,
+      oilName: 'Aceite de girasol u oliva suave',
+      shape: 'round', tf: 0.6, ball: { high: 370, home: 370 },
+      ballChips: [[190, 'Individual (20 cm)'], [370, 'Mediana (28 cm)'], [610, 'Familiar (36 cm)']],
+      flour: 'Harina panificable o de fuerza media (W 220–260): la de supermercado vale.',
+    },
+    parchis: {
+      id: 'parchis', name: 'Estilo parchís', chain: true, homeOnly: true,
+      blurb: 'Media, tierna y con el borde mullido untado de mantequilla de ajo.',
+      hyd: [57, 61], hydDefault: 59, salt: 2, oil: 4, sugar: 3,
+      oilName: 'Aceite de girasol u oliva suave',
+      shape: 'round', tf: 0.45, ball: { high: 280, home: 280 },
+      ballChips: [[140, 'Individual (20 cm)'], [280, 'Mediana (28 cm)'], [460, 'Familiar (36 cm)']],
+      flour: 'Harina de fuerza (W 280–300) o panificable.',
+    },
   };
 
   const OVENS = {
@@ -53,6 +72,8 @@
       ny: { min: 9, text: '8–10 min, hasta que la base esté dorada por debajo.' },
       romana: { min: 17, text: '15–18 min con la bandeja en la parte baja. Si quieres, añade la mozzarella en los últimos 5 min.' },
       detroit: { min: 14, text: '12–15 min en la parte baja, hasta que el borde de queso esté bien tostado. La salsa va encima, en franjas, al final.' },
+      letras: { min: 12, text: '11–13 min a 250 °C en la bandeja redonda, en la parte media-baja, hasta que el borde esté dorado y la base frita por debajo.' },
+      parchis: { min: 10, text: '9–11 min a 250 °C sobre la bandeja caliente, hasta que el borde esté dorado. Al sacarla, otra pincelada de mantequilla de ajo en el borde.' },
     },
     high: {
       napolitana: { min: 3.5, text: '3–4 min, girando la pizza cada 30–40 s.' },
@@ -172,7 +193,7 @@
   function recommendedHours(styleId, prefId) {
     if (prefId === 'poolish') return 18;
     if (prefId === 'biga') return 24;
-    return { napolitana: 24, ny: 24, romana: 24, detroit: 8 }[styleId] || 12;
+    return { napolitana: 24, ny: 24, romana: 24, detroit: 8, letras: 8, parchis: 24 }[styleId] || 12;
   }
 
   /** Mínimo de horas a T °C para no pasar del 1,5 % de levadura (masa exprés). */
@@ -261,6 +282,9 @@
     if (style.shape === 'pan' && ovenId === 'high') {
       ovenId = 'home';
       warn('info', `${style.name} se hornea en molde o bandeja, que no caben en un horno pizzero portátil. He calculado los tiempos para horno de casa.`);
+    } else if (style.homeOnly && ovenId === 'high') {
+      ovenId = 'home';
+      warn('info', `${style.name} lleva azúcar y leche, que a 400 °C se queman: se hornea a unos 250 °C. He calculado los tiempos para horno de casa.`);
     }
     const oven = OVENS[ovenId];
     const n = clamp(Math.round(input.count || 1), 1, 6);
@@ -308,7 +332,7 @@
     const out = {
       style, oven, ovenId, n, unitWeight, unitLabel, total, diameter, pan, kneading, kneadMin,
       yeastTypeId: yeastType, yeastType: YEAST_TYPES[yeastType], hydration: hyd,
-      pct: { flour: 100, water: hyd, salt: style.salt, oil, sugar },
+      pct: { flour: 100, water: hyd, salt: style.salt, oil, sugar, milk: style.milk || 0 },
       warnings, steps: [], ok: true, eat, bakeStart,
       sauceId: ['vodka', 'pesto', 'bbq', 'carbonara'].includes(input.sauce) ? input.sauce : 'tomato',
     };
@@ -455,7 +479,7 @@
       yeastMeasure: yeastMeasure(pYeast, yt), dilution: dil(pYeast), ready: pf.ready,
     };
     out.final = {
-      flour: W.flour - pFlour, water: W.water - pWater, salt: W.salt, oil: W.oil, sugar: W.sugar,
+      flour: W.flour - pFlour, water: W.water - pWater, salt: W.salt, oil: W.oil, sugar: W.sugar, milk: W.milk,
       yeast: round(fYeast, 2), yeastMeasure: fYeast >= 0.01 ? yeastMeasure(fYeast, yt) : '', dilution: dil(fYeast),
     };
 
@@ -493,7 +517,7 @@
 
   function finishWeights(out, yeastPctValue) {
     const p = out.pct;
-    const S = 100 + p.water + p.salt + p.oil + p.sugar + yeastPctValue;
+    const S = 100 + p.water + p.salt + p.oil + p.sugar + p.milk + yeastPctValue;
     const flour = out.total / S * 100;
     const yeastG = flour * yeastPctValue / 100;
     out.pct.yeast = yeastPctValue;
@@ -503,13 +527,14 @@
       salt: round(flour * p.salt / 100, 1),
       oil: round(flour * p.oil / 100, 1),
       sugar: round(flour * p.sugar / 100, 1),
+      milk: round(flour * p.milk / 100, 1),
       yeast: round(yeastG, 2),
     };
     out.yeastMeasure = yeastMeasure(yeastG, out.yeastTypeId);
     if (out.yeastTypeId !== 'fresh' && yeastG < 0.3) {
       out.dilution = { mix: Math.max(1, Math.round(yeastG * 100)) };
     }
-    if (out.style.shape === 'pan') out.panOil = out.style.id === 'detroit' ? 15 : 10;
+    if (out.style.shape === 'pan' || out.style.id === 'letras') out.panOil = out.style.id === 'detroit' ? 15 : 10;
     return out;
   }
 
@@ -627,6 +652,12 @@
         text: `Unta la bandeja con ${out.panOil} ml de aceite. Vuelca la masa con cuidado de no desgasificarla y estírala con las yemas de los dedos. Si se resiste, espera 20 min y termina de estirar. Tapa${dur ? ` ${dur}` : ' hasta el horno'}.`,
       };
     }
+    if (style.id === 'letras') {
+      return {
+        title: fromFridge ? 'Sacar de la nevera y estirar en las bandejas' : 'Estirar en las bandejas',
+        text: `Divide la masa en ${out.n} ${out.n === 1 ? 'pieza' : 'piezas'} de ${out.unitWeight} g. Unta ${out.n === 1 ? 'una bandeja o molde redondo' : 'bandejas o moldes redondos'} de ~${Math.round(out.diameter)} cm con ${out.panOil} ml de aceite cada uno y estira la masa con los dedos hasta los bordes. Tapa${dur ? ` y deja que suba ${dur}` : ' hasta el horno'}: esa última subida en la bandeja da la miga esponjosa y la base frita.`,
+      };
+    }
     let text = `Divide la masa en ${out.n} ${out.n === 1 ? 'pieza' : 'piezas'} de ${out.unitWeight} g y haz bolas con la superficie tensa. Déjalas tapadas en un recipiente aceitado${dur ? ` ${dur}` : ''}, hasta el horno.`;
     if (fromFridge) text += ' La masa fría se bolea mejor: hazlo nada más sacarla.';
     return { title: fromFridge ? 'Sacar de la nevera y bolear' : 'Bolear', text };
@@ -664,20 +695,26 @@
         { alarm: false });
     }
 
+    if (style.id === 'parchis') {
+      add(t.bakeStart - 15 * MIN, 'butter', 'Preparar la mantequilla de ajo',
+        `Derrite ${Math.round(10 * out.n)} g de mantequilla con ${out.n > 2 ? '1/2 cdta' : '1/4 cdta'} de ajo en polvo, una pizca de sal y perejil seco. Al montar, deja 2 cm de borde sin salsa y píntalo con la mitad; la otra mitad, al sacar la pizza.`,
+        { alarm: false });
+    }
     const preheat = t.bakeStart - out.oven.preheatMin * MIN;
     let pre = out.ovenId === 'high'
       ? 'Enciéndelo al máximo (en hornos tipo Ariete, nivel 4–4,5). Necesita unos 30 min para que la piedra coja temperatura.'
-      : isPan
-        ? 'Enciéndelo a 250–275 °C arriba y abajo, con la rejilla en la posición más baja. Unos 45 min.'
+      : isPan || style.id === 'letras'
+        ? `Enciéndelo a 250${isPan ? '–275' : ''} °C arriba y abajo, con la rejilla en la posición más baja. Unos 45 min.`
         : 'Enciéndelo a 250–275 °C arriba y abajo, con una bandeja boca abajo en la posición más baja. Unos 45 min, para que la bandeja acumule calor.';
     pre += ' Saca también el queso de la nevera para que no entre frío al horno.';
     add(preheat, 'preheat', 'Precalentar el horno', pre,
       { alert: lightAlert ? '¡Saca el tupper del horno antes de encenderlo!' : null });
 
     const lastOut = t.bakeStart + out.n * t.bakeInfo.min * MIN;
-    let bake = (isPan ? '' : 'Estira, monta y hornea. ') + t.bakeInfo.text;
+    const inTray = isPan || style.id === 'letras';
+    let bake = (inTray ? (isPan ? '' : 'Monta y hornea. ') : 'Estira, monta y hornea. ') + t.bakeInfo.text;
     if (out.n > 1 && !isPan) bake += ` Una detrás de otra, la última saldrá hacia las ${fmtClock(lastOut)}.`;
-    add(t.bakeStart, 'bake', isPan ? 'Al horno' : 'Estirar y hornear', bake);
+    add(t.bakeStart, 'bake', inTray ? (isPan ? 'Al horno' : 'Montar y hornear') : 'Estirar y hornear', bake);
     add(t.eat, 'eat', 'A comer', '', { alarm: false });
   }
 
@@ -862,10 +899,27 @@
     const g = (x) => `${Math.max(1, Math.round(x))} g`;
     const pesto = Math.round(45 * f * sauceMult / 5) * 5;
     const pestoBatch = Math.max(pesto, 150);
+    const chain = !!out.style.chain;
+    const chainTomato = Math.round(70 * f / 5) * 5;
     const sauces = [
+      ...(chain ? [{
+        id: 'cadena', name: 'Tomate estilo reparto',
+        best: out.sauceId === 'tomato', badge: 'Recomendada para este estilo',
+        note: 'Más dulce y especiada que la napolitana, como la de las pizzerías de reparto. Mezcla en frío y deja reposar 30 min para que el orégano suelte sabor; si queda aguada, redúcela 5 min.',
+        items: [
+          [`${chainTomato} g`, 'tomate triturado fino'],
+          [`${Math.max(5, Math.round(chainTomato * 0.15 / 5) * 5)} g`, 'tomate concentrado'],
+          [`${round(chainTomato * 0.03, 1).toString().replace('.', ',')} g`, 'azúcar'],
+          [`${round(chainTomato * 0.01, 1).toString().replace('.', ',')} g`, 'sal'],
+          [fmtTsp(chainTomato / 150), 'orégano seco'],
+          [fmtTsp(chainTomato / 400), 'ajo en polvo'],
+          [fmtTsp(chainTomato / 600), 'albahaca seca'],
+          [`${Math.round(chainTomato * 0.04)} ml`, 'aceite de oliva suave'],
+        ],
+      }] : []),
       {
         id: 'napoletana', name: 'Salsa napolitana cruda',
-        best: out.ovenId === 'high',
+        best: out.ovenId === 'high' && !chain,
         note: 'No se cocina antes: se hace en los minutos de horno. Ideal para hornos de 400 °C.',
         items: [
           [`${napTomato} g`, 'tomate pelado triturado (San Marzano o de buena calidad)'],
@@ -876,7 +930,7 @@
       },
       {
         id: 'nystyle', name: 'Salsa New York condimentada',
-        best: out.ovenId === 'home',
+        best: out.ovenId === 'home' && !chain,
         note: 'Mezcla en frío o, si el tomate está aguado, redúcela 10 min a fuego suave.',
         items: [
           [`${nyTomato} g`, 'tomate triturado espeso'],
@@ -976,10 +1030,55 @@
       },
     ];
 
-    const lowG = Math.round((out.style.id === 'detroit' ? 230 : out.style.id === 'ny' ? 110 : out.style.id === 'romana' ? 90 : 85) * f / 5) * 5;
+    const lowG = Math.round((out.style.id === 'detroit' ? 230 : out.style.chain ? 115 : out.style.id === 'ny' ? 110 : out.style.id === 'romana' ? 90 : 85) * f / 5) * 5;
     const freshG = Math.round(lowG * 1.15 / 5) * 5;
     const cheese = { low: lowG, fresh: freshG };
-    return { sauces, cheese, isPan };
+    return { sauces, cheese, isPan, classics: chain ? classics(out) : [] };
+  }
+
+  /** Pizzas clásicas de reparto: cantidades para una pizza del tamaño elegido. */
+  function classics(out) {
+    const k = areaFactor(out);
+    const g = (x) => `${Math.max(5, Math.round(x * k / 5) * 5)} g`;
+    const ml = (x) => `${Math.max(5, Math.round(x * k / 5) * 5)} ml`;
+    const tom = [g(70), 'tomate estilo reparto'];
+    return [
+      {
+        id: 'barbacoa', name: 'Barbacoa',
+        items: [[g(60), 'salsa barbacoa (en vez de tomate)'], [g(110), 'mozzarella rallada'], [g(70), 'carne picada de ternera o mixta'], [g(40), 'bacon en tiras'], [g(30), 'cebolla en juliana fina']],
+        note: 'Sofríe antes la carne picada con sal y pimienta, desmenuzada y bien escurrida de grasa. Un hilo más de barbacoa al sacarla.',
+      },
+      {
+        id: 'carbonara-cremosa', name: 'Carbonara cremosa',
+        items: [[ml(60), 'nata para cocinar (en vez de tomate)'], [g(10), 'parmesano, mezclado con la nata'], [g(100), 'mozzarella rallada'], [g(50), 'bacon en tiras'], [g(50), 'champiñón laminado fino'], [g(30), 'cebolla en juliana fina']],
+        note: 'La versión de las cadenas: base de nata, sin huevo. Pimienta negra al sacarla.',
+      },
+      {
+        id: 'cuatro-quesos', name: 'Cuatro quesos',
+        items: [tom, [g(70), 'mozzarella rallada'], [g(30), 'emmental rallado'], [g(30), 'cheddar rallado'], [g(25), 'queso azul en trocitos']],
+        note: 'El azul, repartido en trocitos pequeños: si no, domina todo. Un poco de orégano al sacarla.',
+      },
+      {
+        id: 'hawaiana', name: 'Hawaiana',
+        items: [tom, [g(100), 'mozzarella rallada'], [g(60), 'jamón york en tiras'], [g(70), 'piña en almíbar, muy escurrida']],
+        note: 'Seca bien la piña con papel de cocina: si no, encharca la pizza.',
+      },
+      {
+        id: 'pepperoni', name: 'Pepperoni',
+        items: [tom, [g(110), 'mozzarella rallada'], [g(45), 'pepperoni en lonchas finas']],
+        note: 'El pepperoni encima del queso, sin solaparlo mucho: se riza y suelta su grasa. Para la doble, el doble de pepperoni y un poco más de queso.',
+      },
+      {
+        id: 'vegetal', name: 'Vegetal',
+        items: [tom, [g(100), 'mozzarella rallada'], [g(40), 'champiñón laminado'], [g(30), 'pimiento verde en tiras finas'], [g(30), 'cebolla en juliana'], [g(40), 'tomate natural en rodajas finas'], [g(20), 'aceitunas negras en rodajas']],
+        note: 'Corta todo muy fino: en 10 min de horno las verduras gruesas quedan crudas y sueltan agua.',
+      },
+      {
+        id: 'pollo', name: 'Pollo y bacon',
+        items: [tom, [g(100), 'mozzarella rallada'], [g(60), 'pollo asado o a la plancha, desmigado'], [g(35), 'bacon en tiras'], [g(30), 'cebolla morada en juliana'], [g(30), 'maíz dulce escurrido']],
+        note: 'El pollo ya cocinado y desmigado fino. Queda muy bien cambiando el tomate por barbacoa.',
+      },
+    ];
   }
 
   // ---------------------------------------------------------------------------

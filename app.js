@@ -133,9 +133,7 @@
 
   function ballChips() {
     const st = PM.STYLES[state.style];
-    const opts = st.id === 'ny'
-      ? [[260, 'Individual'], [350, 'Mediana'], [450, 'Familiar'], [550, 'Grande']]
-      : [[210, 'Pequeña'], [250, 'Estándar'], [280, 'Generosa'], [320, 'Grande']];
+    const opts = st.ballChips || [[210, 'Pequeña'], [250, 'Estándar'], [280, 'Generosa'], [320, 'Grande']];
     $('#ballChips').innerHTML = opts.map(([g, l]) =>
       `<button type="button" class="chip" data-ball="${g}" aria-pressed="${state.ballWeight === g}">${l} ${g} g</button>`).join('');
   }
@@ -190,11 +188,14 @@
       if (el) el.checked = true;
     });
     const isPan = st.shape === 'pan';
-    $('#oven-high').disabled = isPan;
-    if (isPan) $('#oven-home').checked = true;
+    const homeOnly = isPan || !!st.homeOnly;
+    $('#oven-high').disabled = homeOnly;
+    if (homeOnly) $('#oven-home').checked = true;
     $('#ovenHint').textContent = isPan
       ? `${st.name} se hornea en molde o bandeja: se usa el horno de casa.`
-      : 'Horno pizzero: Ooni, Ariete, Gozney, Effeuno y similares.';
+      : st.homeOnly
+        ? `${st.name} lleva azúcar y se hornea a unos 250 °C: se usa el horno de casa.`
+        : 'Horno pizzero: Ooni, Ariete, Gozney, Effeuno y similares.';
     $('#semolina').checked = !!state.semolina;
     $('#ovenLight').checked = !!state.ovenLight;
     $('#temp').value = state.temp; $('#tempOut').textContent = nfT(state.temp);
@@ -391,8 +392,9 @@
       row('', 'Harina', null, fi.flour, 0, '');
       row('', 'Agua', null, fi.water, 0, res.waterReserve ? `Reserva <b>${nf(res.waterReserve)} g</b> para añadir con la sal.` : res.water ? esc(res.water.text) : '');
       row('', 'Sal', null, fi.salt, 1, '');
-      if (p.oil > 0) row('', 'Aceite de oliva virgen extra', null, fi.oil, 1, oilNote);
+      if (p.oil > 0) row('', esc(st.oilName || 'Aceite de oliva virgen extra'), null, fi.oil, 1, oilNote);
       if (p.sugar > 0) row('', 'Azúcar o miel', null, fi.sugar, 1, '');
+      if (p.milk > 0) row('', 'Leche en polvo', null, fi.milk, 1, 'Da el sabor y el dorado de la masa de reparto. Si no tienes, cambia 30 g de agua por leche entera por cada 100 g de agua.');
       if (fi.yeast >= 0.01) yeastRow(fi.yeast, null, fi.yeastMeasure, fi.dilution);
       else rows.push(`<li><span class="note">Sin levadura extra: ${esc(pr.the)} ya lleva la suficiente.</span></li>`);
       rows.push(`<li><span class="note">En total: ${nf(w.flour)} g de harina y ${nf(w.water)} g de agua (${nf(p.water)} %).</span></li>`);
@@ -402,8 +404,9 @@
         ? `Reserva <b>${nf(res.waterReserve)} g</b> para añadir con la sal.`
         : res.water ? esc(res.water.text) : '');
       row('salt', 'Sal', p.salt, w.salt, 1, '');
-      if (p.oil > 0) row('oil', 'Aceite de oliva virgen extra', p.oil, w.oil, 1, oilNote);
+      if (p.oil > 0) row('oil', esc(st.oilName || 'Aceite de oliva virgen extra'), p.oil, w.oil, 1, oilNote);
       if (p.sugar > 0) row('sugar', 'Azúcar o miel', p.sugar, w.sugar, 1, '');
+      if (p.milk > 0) row('milk', 'Leche en polvo', p.milk, w.milk, 1, 'Da el sabor y el dorado de la masa de reparto. Si no tienes, cambia 30 g de agua por leche entera por cada 100 g de agua.');
       yeastRow(w.yeast, p.yeast, res.yeastMeasure, res.dilution);
     }
     ul.innerHTML = rows.join('');
@@ -680,7 +683,16 @@
         </ul>
       </div>`;
 
-    $('#p-mont').innerHTML = `<div class="cards">${sauces}</div><div class="cards">${cheese}${assembly}</div>`;
+    const classics = T.classics.length ? `
+      <h3 class="classics-title">Pizzas clásicas de reparto</h3>
+      <p class="hint">Cantidades para cada pizza de ~${nf(Math.round(R.diameter))} cm. Puedes hacer una de cada.</p>
+      <div class="cards">${T.classics.map(c => `
+        <div class="card">
+          <h3>${esc(c.name)}</h3>
+          ${recipeList(c.items)}
+          <p>${esc(c.note)}</p>
+        </div>`).join('')}</div>` : '';
+    $('#p-mont').innerHTML = `<div class="cards">${sauces}</div>${classics}<div class="cards">${cheese}${assembly}</div>`;
 
     $('#p-prob').innerHTML = `
       <div class="card">
@@ -770,6 +782,7 @@
       L.push(`Sal: ${nf(fi.salt, 1)} g`);
       if (p.oil) L.push(`Aceite de oliva: ${nf(fi.oil, 1)} g`);
       if (p.sugar) L.push(`Azúcar: ${nf(fi.sugar, 1)} g`);
+      if (p.milk) L.push(`Leche en polvo: ${nf(fi.milk, 1)} g`);
       if (fi.yeast >= 0.01) L.push(`${yeastName(res)}: ${nf(fi.yeast, 2)} g (${fi.yeastMeasure})`);
     } else {
       L.push('*Ingredientes*');
@@ -778,6 +791,7 @@
       L.push(`Sal: ${nf(w.salt, 1)} g`);
       if (p.oil) L.push(`Aceite de oliva: ${nf(w.oil, 1)} g`);
       if (p.sugar) L.push(`Azúcar: ${nf(w.sugar, 1)} g`);
+      if (p.milk) L.push(`Leche en polvo: ${nf(w.milk, 1)} g`);
       L.push(`${yeastName(res)}: ${nf(w.yeast, 2)} g (${res.yeastMeasure})`);
     }
     if (res.strategy) {

@@ -399,3 +399,26 @@ test('carbonara: yemas escaladas y crema 30 min antes del horno', () => {
   const one = PM.toppings(PM.calculate(base({ count: 1, sauce: 'carbonara' }))).sauces.find(s => s.id === 'carbonara');
   assert.equal(one.items[0][0], '2');
 });
+
+test('estilos de reparto: pesos con leche en polvo, solo horno de casa y pizzas clásicas', () => {
+  for (const style of ['letras', 'parchis']) {
+    const r = PM.calculate(base({ style, oven: 'high', ballWeight: PM.STYLES[style].ball.home, hydration: PM.STYLES[style].hydDefault }));
+    assert.equal(r.ovenId, 'home');
+    const w = r.weights;
+    const sum = w.flour + w.water + w.salt + w.oil + w.sugar + w.milk + w.yeast;
+    assert.ok(Math.abs(sum - r.total) <= 2, `${style}: suma ${sum} de ${r.total}`);
+    assert.ok(Math.abs(r.diameter - 28) < 0.6, `${style}: ${r.diameter} cm`);
+    const T = PM.toppings(r);
+    assert.ok(T.sauces[0].id === 'cadena' && T.sauces[0].best);
+    assert.ok(!T.sauces.find(s => s.id === 'napoletana').best);
+    assert.equal(T.classics.length, 7);
+  }
+  const l = PM.calculate(base({ style: 'letras', oven: 'home', ballWeight: 370, hydration: 60 }));
+  assert.ok(l.weights.milk > 0);
+  assert.match(l.steps.find(s => s.key === 'ball').title, /stirar en las bandejas/);
+  assert.equal(l.steps.find(s => s.key === 'bake').title, 'Montar y hornear');
+  const p = PM.calculate(base({ style: 'parchis', oven: 'home', ballWeight: 280, hydration: 59 }));
+  assert.equal(p.weights.milk, 0);
+  assert.ok(p.steps.find(s => s.key === 'butter'));
+  assert.equal(PM.toppings(PM.calculate(base())).classics.length, 0);
+});

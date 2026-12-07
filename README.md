@@ -6,7 +6,7 @@ Calculadora de masa de pizza: ingredientes, levadura y horario paso a paso segú
 
 ## Qué hace
 
-- **Cuatro estilos:** napolitana, New York, romana en bandeja y Detroit, cada uno con su fórmula de porcentaje panadero.
+- **Seis estilos:** napolitana, New York, romana en bandeja, Detroit y dos masas de pizzería de reparto: *estilo letras rojas* (gruesa, esponjosa, con leche en polvo, que sube en bandeja redonda) y *estilo parchís* (media, con el borde untado de mantequilla de ajo). Cada uno tiene su fórmula de porcentaje panadero. Las de reparto son imitaciones caseras, no las recetas de ninguna cadena.
 - **Ingredientes al gramo** a partir del número de pizzas y el peso de cada bola, o de las medidas del molde en los estilos de bandeja.
 - **Levadura calculada** según las horas disponibles y la temperatura, para levadura seca de panadería, seca activa o fresca. Con cantidades diminutas propone el método de dilución.
 - **Fermentación automática, a temperatura ambiente o mixta** (ambiente + nevera). La automática elige la nevera cuando hay demasiadas horas para hacerlo todo a ambiente.
@@ -15,6 +15,7 @@ Calculadora de masa de pizza: ingredientes, levadura y horario paso a paso segú
 - **Masa en marcha y «Algo ha cambiado»:** al empezar, la masa se guarda con su levadura. Si se mueve la cena o cambia la temperatura, recalcula el resto del horario: nevera si le sobra tiempo, luz del horno si le falta, o te avisa de cuándo estará lista.
 - **Horario inverso** desde la hora de comer: amasado, pliegues, nevera, boleado, salsa, precalentado y horno. Si eliges salsa vodka, el horario la pone 2 h antes del horno para que dé tiempo a cocinarla y enfriarla. Avisa en rojo si tienes que sacar la masa del horno antes de encenderlo.
 - **Temperatura del agua** recomendada para que la masa salga de amasar a unos 24 °C.
+- **Pizzas clásicas de reparto** con los estilos de reparto: barbacoa, carbonara cremosa, cuatro quesos, hawaiana, pepperoni, vegetal y pollo con bacon, con cantidades para el tamaño de tus pizzas y un tomate dulce y especiado de pizzería de reparto.
 - **Guía de montaje:** salsas calculadas para tus pizzas (napolitana cruda, New York, salsa vodka, pesto genovés, barbacoa casera, crema carbonara y base blanca BBQ), queso según el horno, orden de los ingredientes y la prueba del dedo.
 - **Para compartir:** resumen para WhatsApp, enlace con la receta, calendario `.ics` con alarmas y recetas guardadas.
 - Modo claro y oscuro, funciona sin conexión y se puede instalar en el móvil.
