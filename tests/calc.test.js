@@ -387,3 +387,15 @@ test('barbacoa: receta casera, paso 90 min antes y mínimo de 200 g', () => {
   assert.equal(st.title, 'Preparar la salsa barbacoa');
   assert.equal(r.bakeStart - st.time, 90 * 60e3);
 });
+
+test('carbonara: yemas escaladas y crema 30 min antes del horno', () => {
+  const r = PM.calculate(base({ count: 4, sauce: 'carbonara' }));
+  const c = PM.toppings(r).sauces.find(s => s.id === 'carbonara');
+  assert.ok(c && c.best);
+  assert.ok(Number(c.items[0][0]) >= 4);
+  const st = r.steps.find(s => s.key === 'sauce');
+  assert.equal(st.title, 'Preparar la crema carbonara');
+  assert.equal(r.bakeStart - st.time, 30 * 60e3);
+  const one = PM.toppings(PM.calculate(base({ count: 1, sauce: 'carbonara' }))).sauces.find(s => s.id === 'carbonara');
+  assert.equal(one.items[0][0], '2');
+});

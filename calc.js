@@ -310,7 +310,7 @@
       yeastTypeId: yeastType, yeastType: YEAST_TYPES[yeastType], hydration: hyd,
       pct: { flour: 100, water: hyd, salt: style.salt, oil, sugar },
       warnings, steps: [], ok: true, eat, bakeStart,
-      sauceId: ['vodka', 'pesto', 'bbq'].includes(input.sauce) ? input.sauce : 'tomato',
+      sauceId: ['vodka', 'pesto', 'bbq', 'carbonara'].includes(input.sauce) ? input.sauce : 'tomato',
     };
 
     // Última hora a la que todavía se puede empezar (masa exprés, 1,5 % de levadura)
@@ -642,6 +642,9 @@
     if (out.sauceId === 'vodka') {
       add(t.bakeStart - 2 * H, 'sauce', 'Preparar la salsa vodka',
         'Cocínala ahora (unos 30 min) y déjala enfriar destapada: al montar tiene que estar templada o fría y bien espesa. Si la haces la víspera, guárdala en la nevera y sácala 1 h antes.');
+    } else if (out.sauceId === 'carbonara') {
+      add(t.bakeStart - 30 * MIN, 'sauce', 'Preparar la crema carbonara',
+        'Dora el guanciale a fuego suave hasta que esté crujiente y resérvalo con su grasa. Bate las yemas con el queso y la pimienta y cuájalas al baño maría, sin parar de remover, hasta que espesen como unas natillas (unos 65 °C). Tápala y úsala en la próxima hora.');
     } else if (out.sauceId === 'bbq') {
       add(t.bakeStart - 90 * MIN, 'sauce', 'Preparar la salsa barbacoa',
         'Cuécela ahora 10–15 min a fuego suave y déjala enfriar: espesa al templarse. Si la haces antes, aguanta una semana en la nevera; sácala 1 h antes de montar.'
@@ -850,6 +853,8 @@
     const napTomato = Math.round(75 * f * sauceMult / 5) * 5;
     const nyTomato = Math.round(95 * f * sauceMult / 5) * 5;
     const bbq = Math.round(40 * f);
+    const yolks = Math.max(2, Math.round(f));
+    const guanciale = Math.round(35 * f / 5) * 5;
     const bbqSauce = Math.round(60 * f * sauceMult / 5) * 5;
     const bbqBatch = Math.max(bbqSauce, 200);
     const vodka = Math.round(95 * f * sauceMult / 5) * 5;
@@ -921,6 +926,21 @@
           [`${Math.max(1, Math.round(pestoBatch * 0.08))} g`, 'piñones'],
           [pestoBatch <= 250 ? '1/2' : `${Math.round(pestoBatch / 250)}`, pestoBatch <= 250 ? 'diente de ajo, sin el germen' : 'dientes de ajo, sin el germen'],
           ['1 pizca', 'sal gorda'],
+        ],
+      },
+      {
+        id: 'carbonara', name: 'Crema carbonara',
+        best: out.sauceId === 'carbonara', badge: 'La que has elegido',
+        note: 'La de verdad no lleva nata: solo yema, queso, pimienta y guanciale. '
+          + 'Hornea la pizza en blanco, con mozzarella (mejor fior di latte bien escurrida) y la mitad del guanciale. Al sacarla, pon la crema a cucharadas, el resto del guanciale crujiente y más pimienta. Si la metes en el horno, el huevo se cuaja y queda seco. '
+          + 'Al baño maría la yema se pasteuriza: no la sirvas sin cuajar si comen niños, embarazadas o mayores. Si no encuentras guanciale, usa panceta curada en tiras gruesas.',
+        items: [
+          [`${yolks}`, 'yemas de huevo'],
+          [`${yolks * 15} g`, 'pecorino romano rallado fino'],
+          [`${yolks * 5} g`, 'parmesano rallado fino'],
+          ['abundante', 'pimienta negra recién molida'],
+          [`${Math.max(1, Math.round(yolks / 2))} cda`, 'grasa del guanciale, tibia'],
+          [`${guanciale} g`, 'guanciale en tiras'],
         ],
       },
       {

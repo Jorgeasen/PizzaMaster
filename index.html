@@ -159,6 +159,7 @@
     .seg input:checked + label { background: var(--cobalt); border-color: var(--cobalt); color: var(--on-cobalt); font-weight: 700; }
     .seg input:focus-visible + label { outline: 3px solid var(--saffron); outline-offset: 2px; }
     .seg input:disabled + label { opacity: .45; cursor: not-allowed; }
+    .seg-tight label { padding: 9px 6px; flex: 1 1 0; min-width: max-content; }
 
     .checks { display: grid; gap: 8px; }
     .check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 8px 0; }
@@ -500,13 +501,14 @@
         </div>
 
         <span class="field-label" id="sauceLbl">Salsa</span>
-        <div class="seg" role="radiogroup" aria-labelledby="sauceLbl">
-          <input type="radio" name="sauce" id="sa-tomato" value="tomato"><label for="sa-tomato">De tomate</label>
-          <input type="radio" name="sauce" id="sa-vodka" value="vodka"><label for="sa-vodka">Salsa vodka</label>
+        <div class="seg seg-tight" role="radiogroup" aria-labelledby="sauceLbl">
+          <input type="radio" name="sauce" id="sa-tomato" value="tomato"><label for="sa-tomato">Tomate</label>
+          <input type="radio" name="sauce" id="sa-vodka" value="vodka"><label for="sa-vodka">Vodka</label>
           <input type="radio" name="sauce" id="sa-pesto" value="pesto"><label for="sa-pesto">Pesto</label>
           <input type="radio" name="sauce" id="sa-bbq" value="bbq"><label for="sa-bbq">Barbacoa</label>
+          <input type="radio" name="sauce" id="sa-carbonara" value="carbonara"><label for="sa-carbonara">Carbonara</label>
         </div>
-        <p class="hint">Las salsas que se cocinan (vodka y barbacoa) se adelantan en el horario para que les dé tiempo a enfriarse. Las recetas están en la guía de montaje.</p>
+        <p class="hint">Las salsas que se cocinan (vodka y barbacoa) se adelantan en el horario para que les dé tiempo a enfriarse. La carbonara va al sacar la pizza. Las recetas están en la guía de montaje.</p>
 
         <span class="field-label">Tengo</span>
         <div class="checks">
