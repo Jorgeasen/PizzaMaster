@@ -1059,6 +1059,11 @@
         note: 'El azul, repartido en trocitos pequeños: si no, domina todo. Un poco de orégano al sacarla.',
       },
       {
+        id: 'jamon-queso', name: 'Jamón y queso',
+        items: [tom, [g(110), 'mozzarella rallada'], [g(70), 'jamón york en tiras o en lonchas troceadas'], ['1 pizca', 'orégano seco']],
+        note: 'La más sencilla: el jamón repartido por encima del queso para que se tueste un poco en los bordes. Si te gusta más jugosa, ponlo debajo del queso.',
+      },
+      {
         id: 'hawaiana', name: 'Hawaiana',
         items: [tom, [g(100), 'mozzarella rallada'], [g(60), 'jamón york en tiras'], [g(70), 'piña en almíbar, muy escurrida']],
         note: 'Seca bien la piña con papel de cocina: si no, encharca la pizza.',
