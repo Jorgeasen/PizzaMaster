@@ -310,7 +310,7 @@
       yeastTypeId: yeastType, yeastType: YEAST_TYPES[yeastType], hydration: hyd,
       pct: { flour: 100, water: hyd, salt: style.salt, oil, sugar },
       warnings, steps: [], ok: true, eat, bakeStart,
-      sauceId: input.sauce === 'vodka' || input.sauce === 'pesto' ? input.sauce : 'tomato',
+      sauceId: ['vodka', 'pesto', 'bbq'].includes(input.sauce) ? input.sauce : 'tomato',
     };
 
     // Última hora a la que todavía se puede empezar (masa exprés, 1,5 % de levadura)
@@ -642,6 +642,11 @@
     if (out.sauceId === 'vodka') {
       add(t.bakeStart - 2 * H, 'sauce', 'Preparar la salsa vodka',
         'Cocínala ahora (unos 30 min) y déjala enfriar destapada: al montar tiene que estar templada o fría y bien espesa. Si la haces la víspera, guárdala en la nevera y sácala 1 h antes.');
+    } else if (out.sauceId === 'bbq') {
+      add(t.bakeStart - 90 * MIN, 'sauce', 'Preparar la salsa barbacoa',
+        'Cuécela ahora 10–15 min a fuego suave y déjala enfriar: espesa al templarse. Si la haces antes, aguanta una semana en la nevera; sácala 1 h antes de montar.'
+          + (out.ovenId === 'high' ? ' En el horno pizzero el azúcar se quema: capa muy fina, o un hilo por encima al sacar la pizza.' : ''),
+        { alarm: false });
     } else if (out.sauceId === 'pesto') {
       add(t.bakeStart - 75 * MIN, 'sauce', 'Preparar el pesto',
         out.ovenId === 'high'
@@ -845,6 +850,8 @@
     const napTomato = Math.round(75 * f * sauceMult / 5) * 5;
     const nyTomato = Math.round(95 * f * sauceMult / 5) * 5;
     const bbq = Math.round(40 * f);
+    const bbqSauce = Math.round(60 * f * sauceMult / 5) * 5;
+    const bbqBatch = Math.max(bbqSauce, 200);
     const vodka = Math.round(95 * f * sauceMult / 5) * 5;
     const vodkaBatch = Math.max(vodka, 300);
     const g = (x) => `${Math.max(1, Math.round(x))} g`;
@@ -917,9 +924,31 @@
         ],
       },
       {
+        id: 'barbacoa', name: 'Salsa barbacoa casera',
+        best: out.sauceId === 'bbq', badge: 'La que has elegido',
+        note: (bbqSauce < bbqBatch
+          ? `Cantidades para ${bbqBatch} g, porque menos se pega en el cazo: usa ${bbqSauce} g y guarda el resto en un tarro (dura una semana en la nevera). `
+          : `Salen unos ${bbqSauce} g. `)
+          + 'Mezcla todo en un cazo y cuece 10–15 min a fuego suave, removiendo, hasta que nape la cuchara; al enfriar espesa más. Va muy bien con pollo, bacon, cebolla morada y mozzarella con algo de queso ahumado. '
+          + (out.ovenId === 'high'
+            ? 'En el horno pizzero el azúcar se quema enseguida: extiéndela en capa muy fina, o pon solo mozzarella y un hilo de barbacoa al sacarla.'
+            : 'Extiéndela en capa fina: es más dulce e intensa que el tomate.'),
+        items: [
+          [`${Math.round(bbqBatch * 0.70)} g`, 'kétchup'],
+          [`${Math.round(bbqBatch * 0.12)} g`, 'azúcar moreno'],
+          [`${Math.round(bbqBatch * 0.10)} ml`, 'vinagre de manzana'],
+          [`${Math.round(bbqBatch * 0.05)} g`, 'miel'],
+          [`${Math.round(bbqBatch * 0.05)} g`, 'mostaza'],
+          [`${Math.round(bbqBatch * 0.04)} ml`, 'salsa Worcestershire (o salsa de soja)'],
+          [fmtTsp(bbqBatch / 200), 'pimentón ahumado'],
+          [fmtTsp(bbqBatch / 400), 'ajo en polvo'],
+          ['al gusto', 'sal, pimienta negra y una pizca de cayena'],
+        ],
+      },
+      {
         id: 'bbq', name: 'Base blanca cremosa BBQ',
         best: false,
-        note: 'Para pizzas de bacon o pepperoni crujiente. Extiende una capa fina para no ablandar la masa.',
+        note: 'Para pizzas de bacon o pepperoni crujiente. Extiende una capa fina para no ablandar la masa. Vale la barbacoa comprada o la casera de arriba.',
         items: [
           [`${Math.round(bbq * 0.6)} g`, 'nata para cocinar (18 % M.G.)'],
           [`${Math.round(bbq * 0.4)} g`, 'salsa barbacoa'],

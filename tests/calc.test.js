@@ -377,3 +377,13 @@ test('pesto: receta en la guía, paso propio y aviso en horno pizzero', () => {
   assert.match(hi.steps.find(s => s.key === 'sauce').detail, /al sacarla/);
   assert.match(PM.toppings(hi).sauces.find(s => s.id === 'pesto').note, /Cantidades para 150 g/);
 });
+
+test('barbacoa: receta casera, paso 90 min antes y mínimo de 200 g', () => {
+  const r = PM.calculate(base({ count: 1, sauce: 'bbq' }));
+  const b = PM.toppings(r).sauces.find(s => s.id === 'barbacoa');
+  assert.ok(b && b.best);
+  assert.equal(b.items[0][0], '140 g');
+  const st = r.steps.find(s => s.key === 'sauce');
+  assert.equal(st.title, 'Preparar la salsa barbacoa');
+  assert.equal(r.bakeStart - st.time, 90 * 60e3);
+});
