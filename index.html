@@ -279,6 +279,40 @@
     }
     .btn.primary { background: var(--cobalt); color: var(--on-cobalt); }
     .btn:hover { filter: brightness(1.05); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; filter: none; }
+
+    /* ---- Modo cocina ---- */
+    dialog.kitchen {
+      width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0;
+      border: 0; border-radius: 0; background: var(--glaze);
+    }
+    .k-wrap { max-width: 760px; margin: 0 auto; padding: 16px 16px 32px; display: grid; gap: 16px; }
+    .k-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .k-top h2 { margin: 0; font-family: var(--display); font-size: 22px; }
+    .k-clock { font-family: var(--display); font-weight: 800; font-size: 28px; font-variant-numeric: tabular-nums; }
+    .k-wake { margin: 0; font-size: 14px; color: var(--muted); }
+    .k-card { background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius-l); padding: 20px; }
+    .k-when { margin: 0 0 4px; color: var(--muted); font-size: 17px; }
+    .k-when b { color: var(--cobalt); font-variant-numeric: tabular-nums; }
+    .k-step h3 { margin: 0 0 10px; font-family: var(--display); font-size: clamp(30px, 7vw, 44px); line-height: 1.05; }
+    .k-step p.k-detail { margin: 0; font-size: 20px; line-height: 1.5; }
+    .k-step .crit { margin-top: 12px; }
+    .k-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
+    .k-nav span { color: var(--muted); font-size: 15px; text-align: center; }
+    .linklike { border: 0; background: none; color: var(--cobalt); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 0; }
+    .k-next { margin: 14px 0 0; padding-top: 12px; border-top: 1.5px dashed var(--line); font-size: 17px; }
+    .k-oven h3 { margin: 0; font-family: var(--display); font-size: 24px; }
+    .k-count {
+      font-family: var(--display); font-weight: 800; font-variant-numeric: tabular-nums;
+      font-size: clamp(72px, 22vw, 140px); line-height: 1; margin: 10px 0 6px; color: var(--cobalt);
+    }
+    .k-oven.done .k-count { color: var(--tomato); }
+    .k-oven.done { border-color: var(--tomato); background: var(--tomato-soft); }
+    .k-msg { margin: 0 0 14px; font-size: 19px; min-height: 1.5em; }
+    .k-oven.done .k-msg { font-weight: 700; color: var(--tomato); }
+    .k-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .k-btns .btn { min-height: 56px; font-size: 18px; }
+    .k-btns .btn.big { flex: 1 1 100%; justify-content: center; font-size: 20px; }
 
     /* ---- Guía ---- */
     .guide { max-width: 1180px; margin: 0 auto; padding: 0 16px 60px; }
@@ -398,7 +432,8 @@
           <p id="activeMeta"></p>
         </div>
         <div class="actions">
-          <button class="btn primary" type="button" id="changedBtn"><i data-lucide="refresh-cw"></i>Algo ha cambiado</button>
+          <button class="btn primary" type="button" id="aKitchenBtn"><i data-lucide="chef-hat"></i>Modo cocina</button>
+          <button class="btn" type="button" id="changedBtn"><i data-lucide="refresh-cw"></i>Algo ha cambiado</button>
           <button class="btn" type="button" id="aCopyBtn"><i data-lucide="copy"></i>Copiar</button>
           <button class="btn" type="button" id="aIcsBtn"><i data-lucide="calendar-plus"></i>Calendario</button>
           <button class="btn" type="button" id="endDoughBtn"><i data-lucide="check"></i>Terminar</button>
@@ -608,6 +643,7 @@
 
       <div class="actions">
         <button class="btn primary" type="button" id="startDoughBtn"><i data-lucide="play"></i>Empiezo esta masa</button>
+        <button class="btn" type="button" id="kitchenBtn"><i data-lucide="chef-hat"></i>Modo cocina</button>
         <button class="btn" type="button" id="copyBtn"><i data-lucide="copy"></i>Copiar resumen</button>
         <a class="btn" id="waBtn" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Enviar por WhatsApp</a>
         <button class="btn" type="button" id="icsBtn"><i data-lucide="calendar-plus"></i>Añadir al calendario</button>
@@ -669,6 +705,39 @@
     <div class="row" style="justify-content:flex-end;margin-top:14px">
       <button class="btn" type="button" id="chCancel">Cancelar</button>
       <button class="btn primary" type="button" id="chApply"><i data-lucide="check"></i>Aplicar</button>
+    </div>
+  </dialog>
+
+  <dialog id="kitchenDlg" class="kitchen" aria-labelledby="kTitle">
+    <div class="k-wrap">
+      <div class="k-top">
+        <div>
+          <h2 id="kTitle">Modo cocina</h2>
+          <p class="k-wake" id="kWake"></p>
+        </div>
+        <span class="k-clock" id="kClock"></span>
+        <button class="btn" type="button" id="kClose"><i data-lucide="x"></i>Cerrar</button>
+      </div>
+
+      <section class="k-card k-step" aria-live="polite">
+        <p class="k-when" id="kWhen"></p>
+        <h3 id="kStepTitle"></h3>
+        <p class="k-detail" id="kStepDetail"></p>
+        <div id="kStepAlert"></div>
+        <p class="k-next" id="kNext"></p>
+        <div class="k-nav">
+          <button class="btn" type="button" id="kPrev" aria-label="Paso anterior"><i data-lucide="chevron-left"></i>Anterior</button>
+          <span id="kPos"></span>
+          <button class="btn" type="button" id="kNextBtn" aria-label="Paso siguiente">Siguiente<i data-lucide="chevron-right"></i></button>
+        </div>
+      </section>
+
+      <section class="k-card k-oven" id="kOven" aria-labelledby="kOvenTitle">
+        <h3 id="kOvenTitle">Horno</h3>
+        <div class="k-count" id="kCount" role="timer" aria-live="off"></div>
+        <p class="k-msg" id="kMsg" aria-live="assertive"></p>
+        <div class="k-btns" id="kBtns"></div>
+      </section>
     </div>
   </dialog>
 

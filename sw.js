@@ -2,7 +2,7 @@
  * Archivos propios: primero red (para recibir actualizaciones), si falla, caché.
  * Fuentes e iconos de CDN: primero caché.
  */
-const CACHE = 'pizzamaster-v10';
+const CACHE = 'pizzamaster-v11';
 const SHELL = ['./', 'index.html', 'calc.js', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

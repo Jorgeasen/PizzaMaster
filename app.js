@@ -519,6 +519,200 @@
     renderTimeline(res, $('#aTimeline'), 'active');
   }
 
+  // ---------------------------------------------------------------------------
+  // Modo cocina: paso actual en grande, pantalla encendida y temporizador de horno
+  // ---------------------------------------------------------------------------
+  const K = { res: null, idx: 0, follow: true, lock: null, tick: null, oven: null };
+
+  function kitchenRes() {
+    const a = getActive();
+    return a ? a.res : (R && R.ok ? R : null);
+  }
+  function bakeMinutes(res) {
+    return (PM.BAKE[res.ovenId][res.style.id] || PM.BAKE.home[res.style.id]).min;
+  }
+  function unitWord(res) {
+    if (res.style.shape !== 'pan') return 'pizza';
+    return res.style.id === 'detroit' ? 'molde' : 'bandeja';
+  }
+  function currentIdx(res) {
+    const now = Date.now();
+    let i = 0;
+    res.steps.forEach((s, j) => { if (s.time <= now) i = j; });
+    return i;
+  }
+  const mmss = (ms) => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  function inMinutes(ms) {
+    const m = Math.round(ms / MIN);
+    if (m <= 0) return 'ahora';
+    if (m < 60) return `en ${m} min`;
+    return `en ${PM.fmtHours(m / 60)}`;
+  }
+
+  async function keepAwake() {
+    const el = $('#kWake');
+    if (!('wakeLock' in navigator)) { el.textContent = 'Tu navegador no deja mantener la pantalla encendida: tócala de vez en cuando.'; return; }
+    try {
+      K.lock = await navigator.wakeLock.request('screen');
+      el.textContent = 'La pantalla se queda encendida mientras esté abierto.';
+      K.lock.addEventListener('release', () => { K.lock = null; });
+    } catch (e) {
+      el.textContent = 'No he podido mantener la pantalla encendida (¿ahorro de batería?).';
+    }
+  }
+
+  function openKitchen() {
+    const res = kitchenRes();
+    if (!res) { toast('Primero ajusta las horas: ahora mismo el horario no es válido.'); return; }
+    K.res = res;
+    K.follow = true;
+    K.idx = currentIdx(res);
+    if (!K.oven || K.oven.total !== res.n || K.oven.min !== bakeMinutes(res)) {
+      K.oven = { total: res.n, min: bakeMinutes(res), i: 0, endAt: 0, left: 0, state: 'idle', lastTurn: 0, rings: 0 };
+    }
+    $('#kitchenDlg').showModal();
+    keepAwake();
+    renderKitchen();
+    clearInterval(K.tick);
+    K.tick = setInterval(kitchenTick, 250);
+  }
+  function closeKitchen() {
+    clearInterval(K.tick); K.tick = null;
+    if (K.lock) { K.lock.release().catch(() => {}); K.lock = null; }
+    if ($('#kitchenDlg').open) $('#kitchenDlg').close();
+    if (K.oven && K.oven.state === 'running') toast('El temporizador del horno sigue en marcha: te avisaré al terminar.');
+  }
+
+  function renderKitchen() {
+    const res = K.res, steps = res.steps;
+    if (K.follow) K.idx = currentIdx(res);
+    const s = steps[K.idx], now = Date.now();
+    const nextS = steps[K.idx + 1];
+    const today = dayLabel(s.time).startsWith('Hoy');
+    $('#kWhen').innerHTML = s.time > now && s.time - now < MIN
+      ? `Ahora, a las <b>${PM.fmtClock(s.time)}</b>`
+      : s.time > now
+      ? `Próximo paso, a las <b>${PM.fmtClock(s.time)}</b>${today ? '' : ` (${esc(dayLabel(s.time).toLowerCase())})`}, ${inMinutes(s.time - now)}`
+      : `Desde las <b>${PM.fmtClock(s.time)}</b>${today ? '' : ` (${esc(dayLabel(s.time).toLowerCase())})`}`;
+    $('#kStepTitle').textContent = s.title;
+    $('#kStepDetail').textContent = s.detail || '';
+    $('#kStepAlert').innerHTML = s.alert && s.time > now - 30 * MIN ? `<div class="crit" role="alert"><i data-lucide="triangle-alert"></i>${esc(s.alert)}</div>` : '';
+    $('#kNext').innerHTML = nextS
+      ? `Después: <b>${esc(nextS.title)}</b> a las ${PM.fmtClock(nextS.time)}, ${inMinutes(nextS.time - now)}.`
+      : '';
+    $('#kNext').hidden = !nextS;
+    $('#kPos').innerHTML = `Paso ${K.idx + 1} de ${steps.length}${K.follow ? '' : '<br><button type="button" class="linklike" id="kNow">Volver al paso de ahora</button>'}`;
+    $('#kPrev').disabled = K.idx === 0;
+    $('#kNextBtn').disabled = K.idx >= steps.length - 1;
+    renderOven();
+    icons();
+  }
+
+  function renderOven() {
+    const o = K.oven, res = K.res, w = unitWord(res);
+    const n = o.i + 1, many = o.total > 1;
+    const card = $('#kOven');
+    card.classList.toggle('done', o.state === 'done');
+    const label = many ? `${w === 'pizza' ? 'Pizza' : w === 'molde' ? 'Molde' : 'Bandeja'} ${n} de ${o.total}` : (w === 'pizza' ? 'Tu pizza' : `Tu ${w}`);
+    $('#kOvenTitle').textContent = o.state === 'finished' ? 'Horno' : `Horno: ${label}`;
+    const art = w === 'pizza' || w === 'bandeja' ? 'la' : 'el';
+    let count = '', msg = '', btns = '';
+    if (o.state === 'idle') {
+      count = mmss(o.min * MIN);
+      msg = `Cuando ${art} metas, pulsa el botón y te aviso para sacar${art}.`;
+      btns = `<button class="btn primary big" type="button" data-k="start"><i data-lucide="timer"></i>Meter ${art} ${w}${many ? ` ${n}` : ''}</button>`;
+    } else if (o.state === 'running' || o.state === 'paused') {
+      const left = o.state === 'running' ? o.endAt - Date.now() : o.left;
+      count = mmss(left);
+      msg = o.state === 'paused' ? 'En pausa.' : (res.ovenId === 'high' ? 'Gírala cada 30–40 s: te doy un toque.' : 'Mira por el cristal: el borde tiene que estar dorado.');
+      btns = `<button class="btn" type="button" data-k="minus">−30 s</button>
+        <button class="btn" type="button" data-k="${o.state === 'running' ? 'pause' : 'resume'}">${o.state === 'running' ? 'Pausa' : 'Seguir'}</button>
+        <button class="btn" type="button" data-k="plus">+30 s</button>
+        <button class="btn primary big" type="button" data-k="out"><i data-lucide="check"></i>Ya ${art} he sacado</button>`;
+    } else if (o.state === 'done') {
+      count = '0:00';
+      msg = `¡Saca ${art} ${w}${many ? ` ${n}` : ''}!`;
+      btns = `<button class="btn" type="button" data-k="plus">+30 s más</button>
+        <button class="btn primary big" type="button" data-k="out"><i data-lucide="check"></i>Ya ${art} he sacado</button>`;
+    } else {
+      count = '';
+      msg = many ? `¡Todas fuera! A comer.` : '¡Fuera! A comer.';
+      btns = `<button class="btn" type="button" data-k="reset"><i data-lucide="rotate-ccw"></i>Empezar de nuevo</button>`;
+    }
+    $('#kCount').textContent = count;
+    $('#kMsg').textContent = msg;
+    if ($('#kBtns').dataset.sig !== o.state + o.i) {
+      $('#kBtns').innerHTML = btns;
+      $('#kBtns').dataset.sig = o.state + o.i;
+    }
+  }
+
+  function ovenAction(k) {
+    const o = K.oven, now = Date.now();
+    if (k === 'start') { o.endAt = now + o.min * MIN; o.state = 'running'; o.lastTurn = now; o.rings = 0; }
+    else if (k === 'pause') { o.left = o.endAt - now; o.state = 'paused'; }
+    else if (k === 'resume') { o.endAt = now + o.left; o.state = 'running'; o.lastTurn = now; }
+    else if (k === 'plus' || k === 'minus') {
+      const d = (k === 'plus' ? 30 : -30) * 1000;
+      if (o.state === 'paused') o.left = Math.max(1000, o.left + d);
+      else if (o.state === 'done') { o.endAt = now + 30000; o.state = 'running'; o.rings = 0; }
+      else o.endAt = Math.max(now + 1000, o.endAt + d);
+    } else if (k === 'out') {
+      o.i += 1; o.rings = 0;
+      o.state = o.i >= o.total ? 'finished' : 'idle';
+    } else if (k === 'reset') { o.i = 0; o.state = 'idle'; }
+    $('#kBtns').dataset.sig = '';
+    renderOven();
+    icons();
+  }
+
+  function ping() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 660; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+      o.start(); o.stop(ctx.currentTime + 0.2);
+    } catch (e) { /* sin audio */ }
+  }
+
+  // El temporizador también avisa con el modo cocina cerrado
+  setInterval(() => { if (!K.tick) ovenCheck(); }, 1000);
+
+  function ovenCheck() {
+    const o = K.oven;
+    if (!o) return;
+    const now = Date.now();
+    if (o.state === 'running') {
+      if (now >= o.endAt) {
+        o.state = 'done'; o.doneAt = now; o.rings = 1;
+        const w = unitWord(K.res), many = o.total > 1;
+        const art = w === 'pizza' || w === 'bandeja' ? 'la' : 'el';
+        notify(`¡Saca ${art} ${w}${many ? ` ${o.i + 1}` : ''}!`, many && o.i + 1 < o.total ? `Después mete ${art} siguiente.` : 'A comer.');
+        $('#kBtns').dataset.sig = '';
+      } else if (K.res.ovenId === 'high' && now - o.lastTurn >= 35000 && o.endAt - now > 15000) {
+        o.lastTurn = now; ping();
+      }
+    } else if (o.state === 'done' && o.rings < 4 && now - o.doneAt >= o.rings * 15000) {
+      o.rings += 1; beep();
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    }
+  }
+
+  function kitchenTick() {
+    ovenCheck();
+    const sec = new Date().getSeconds();
+    $('#kClock').textContent = PM.fmtClock(Date.now());
+    if (K.follow && sec === 0) renderKitchen();
+    else renderOven();
+    if (K.oven.state !== 'running') icons();
+  }
+
   function startDough() {
     if (!R.ok) { toast('Primero ajusta las horas: ahora mismo el horario no es válido.'); return; }
     if (getActive() && !confirm('Ya tienes una masa en marcha. ¿La sustituyo por esta?')) return;
@@ -1052,6 +1246,19 @@
     $('#aCopyBtn').addEventListener('click', () => { const a = getActive(); if (a) copy(summaryText(a.res), 'Resumen copiado.'); });
     $('#aIcsBtn').addEventListener('click', () => { const a = getActive(); if (a) downloadIcs(a.res, true); });
     $('#changedBtn').addEventListener('click', openChange);
+
+    // Modo cocina
+    $('#kitchenBtn').addEventListener('click', openKitchen);
+    $('#aKitchenBtn').addEventListener('click', openKitchen);
+    $('#kClose').addEventListener('click', closeKitchen);
+    $('#kitchenDlg').addEventListener('cancel', (e) => { e.preventDefault(); closeKitchen(); });
+    $('#kPrev').addEventListener('click', () => { K.follow = false; K.idx = Math.max(0, K.idx - 1); renderKitchen(); });
+    $('#kNextBtn').addEventListener('click', () => { K.follow = false; K.idx = Math.min(K.res.steps.length - 1, K.idx + 1); renderKitchen(); });
+    $('#kPos').addEventListener('click', (e) => { if (e.target.id === 'kNow') { K.follow = true; renderKitchen(); } });
+    $('#kBtns').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) ovenAction(b.dataset.k); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && $('#kitchenDlg').open && !K.lock) keepAwake();
+    });
     const dlgC = $('#changeDlg');
     dlgC.addEventListener('input', previewChange);
     dlgC.addEventListener('change', previewChange);

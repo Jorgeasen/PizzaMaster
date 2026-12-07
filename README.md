@@ -17,6 +17,7 @@ Calculadora de masa de pizza: ingredientes, levadura y horario paso a paso segú
 - **Temperatura del agua** recomendada para que la masa salga de amasar a unos 24 °C.
 - **Pizzas clásicas de reparto** con los estilos de reparto: margarita, barbacoa, carbonara cremosa, cuatro quesos, jamón y queso, hawaiana, pepperoni, vegetal y pollo con bacon, con cantidades para el tamaño de tus pizzas y un tomate dulce y especiado de pizzería de reparto.
 - **Guía de montaje:** salsas calculadas para tus pizzas (napolitana cruda, New York, salsa vodka, pesto genovés, barbacoa casera, crema carbonara y base blanca BBQ), queso según el horno, orden de los ingredientes y la prueba del dedo.
+- **Modo cocina:** pantalla completa con el paso de ahora en grande y lo siguiente, la pantalla siempre encendida, y un temporizador de horno pizza a pizza que avisa con sonido y vibración para sacarla y meter la siguiente (en horno pizzero, además, un toque para girarla).
 - **Para compartir:** resumen para WhatsApp, enlace con la receta, calendario `.ics` con alarmas y recetas guardadas.
 - Modo claro y oscuro, funciona sin conexión y se puede instalar en el móvil.
 
