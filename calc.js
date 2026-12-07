@@ -1044,6 +1044,11 @@
     const tom = [g(70), 'tomate estilo reparto'];
     return [
       {
+        id: 'margarita', name: 'Margarita',
+        items: [[g(80), 'tomate estilo reparto'], [g(125), 'mozzarella rallada'], ['1 pizca', 'orégano seco']],
+        note: 'La base de todas: algo más de tomate y de queso, y nada más. Con el queso hasta casi el borde. Si tienes albahaca fresca, unas hojas al sacarla.',
+      },
+      {
         id: 'barbacoa', name: 'Barbacoa',
         items: [[g(60), 'salsa barbacoa (en vez de tomate)'], [g(110), 'mozzarella rallada'], [g(70), 'carne picada de ternera o mixta'], [g(40), 'bacon en tiras'], [g(30), 'cebolla en juliana fina']],
         note: 'Sofríe antes la carne picada con sal y pimienta, desmenuzada y bien escurrida de grasa. Un hilo más de barbacoa al sacarla.',

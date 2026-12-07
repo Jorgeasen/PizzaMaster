@@ -411,7 +411,7 @@ test('estilos de reparto: pesos con leche en polvo, solo horno de casa y pizzas 
     const T = PM.toppings(r);
     assert.ok(T.sauces[0].id === 'cadena' && T.sauces[0].best);
     assert.ok(!T.sauces.find(s => s.id === 'napoletana').best);
-    assert.equal(T.classics.length, 8);
+    assert.equal(T.classics.length, 9);
   }
   const l = PM.calculate(base({ style: 'letras', oven: 'home', ballWeight: 370, hydration: 60 }));
   assert.ok(l.weights.milk > 0);
