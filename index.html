@@ -246,7 +246,7 @@
     .timeline { list-style: none; margin: 0; padding: 0; }
     .tl-day { font-family: var(--display); font-weight: 700; color: var(--muted); font-size: 15px; padding: 10px 0 4px 92px; text-transform: none; }
     .tl {
-      display: grid; grid-template-columns: 76px 16px 1fr; gap: 0 12px; position: relative;
+      display: grid; grid-template-columns: 76px 16px minmax(0, 1fr); gap: 0 12px; position: relative;
     }
     .tl .time { font-family: var(--display); font-weight: 700; font-size: 22px; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.3; }
     .tl .rail { position: relative; }
@@ -259,7 +259,14 @@
     .tl.past { opacity: .55; }
     .tl.next .rail::after { background: var(--saffron); border-color: var(--saffron); box-shadow: 0 0 0 5px var(--saffron-soft); }
     .tl .body { padding-bottom: 18px; }
-    .tl .title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tl .title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .tl .title b { min-width: 0; overflow-wrap: anywhere; }
+    .tl .detail { overflow-wrap: anywhere; }
+    @media (max-width: 380px) {
+      .tl { grid-template-columns: 58px 16px minmax(0, 1fr); gap: 0 8px; }
+      .tl .time { font-size: 19px; }
+      .tl-day { padding-left: 82px; }
+    }
     .tl .title b { font-size: 18px; line-height: 1.3; }
     .tl.minor .title b { font-size: 16px; font-weight: 700; }
     .tl .detail { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
